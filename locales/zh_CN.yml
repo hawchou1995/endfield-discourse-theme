@@ -1,0 +1,31 @@
+# WARNING: Never edit this file.
+# It will be overwritten when translations are pulled from Crowdin.
+#
+# To work with us on translations, join this project:
+# https://translate.discourse.org/
+
+zh_CN:
+  solved: "已解决"
+  unsolved: "未解决"
+  posted: "已发布"
+  by_username: "作者：@%{username}"
+  replied: "回复"
+  vote_count:
+    other: "%{count} 票"
+  like_count:
+    other: "%{count} 个赞"
+  reply_count:
+    other: "%{count} 条回复"
+  theme_metadata:
+    description: "塔卫二前线档案站的非官方社区主题，界面基线与原生行为来自 Discourse Horizon。与 Hypergryph、Gryphline、Discourse 均无隶属关系。"
+    settings:
+      topic_card_high_context:
+        description: "启用后，会在话题卡片上显示更多上下文信息，包括标签、摘要、已解决状态、指定的用户和投票数"
+      endfield_archive_banner:
+        description: "在站点首页显示档案站入口。当核心欢迎横幅在该页显示时，本入口自动隐藏。"
+
+  # 以下键为本主题自有文案，不经 Crowdin 同步，直接维护于本仓库。
+  endfield_archive:
+    banner_label: "塔卫二 · 勘测部门"
+    banner_title: "塔卫二前线档案站"
+    banner_copy: "收录前线的勘测记录、工程日志与建设通报。"

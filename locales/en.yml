@@ -1,12 +1,27 @@
 en:
+  solved: "Solved"
+  unsolved: "Unsolved"
+  posted: "posted"
+  by_username: "by @%{username}"
+  replied: "replied"
+  vote_count:
+    one: "%{count} vote"
+    other: "%{count} votes"
+  like_count:
+    one: "%{count} like"
+    other: "%{count} likes"
+  reply_count:
+    one: "%{count} reply"
+    other: "%{count} replies"
   theme_metadata:
-    description: "Simplified front page design with classic colors and typography"
+    description: "Unofficial community theme for the Talos-II Frontier Archive, built on the Discourse Horizon baseline. Not affiliated with Hypergryph, Gryphline, or Discourse."
+    settings:
+      topic_card_high_context:
+        description: "When enabled, displays additional context on topic cards including tags, excerpts, solved status, assigned users, and vote counts"
+      endfield_archive_banner:
+        description: "Show the archive banner on the site homepage. It stays hidden while the core welcome banner is displayed on that page."
 
-en:
-  theme_metadata:
-    description: "A dark, sci-fi theme inspired by Arknights: Endfield."
-  theme_settings:
-    topic_list_width: "Width of the topic list container (e.g., 86%, 1200px)"
-    sidebar_stick_to_edge: "Stick sidebar to screen edge (True) or collapse with main content (False)"
-    # --- 👇 新增开关的后台显示说明 ---
-    enable_header_blur: "【视觉特效】启用顶部导航栏的磨砂玻璃 (Frosted Glass) 效果"
+  endfield_archive:
+    banner_label: "Talos-II · Survey Division"
+    banner_title: "Talos-II Frontier Archive"
+    banner_copy: "Survey records, engineering logs and construction dispatches from the frontier."

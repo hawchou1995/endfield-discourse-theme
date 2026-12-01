@@ -1,0 +1,65 @@
+// 塔卫二前线档案站 · 设计令牌
+// 只声明变量与最小焦点规则，不产生布局。
+// 表面与墨色一律引用核心的 CSS 变量（--primary / --secondary / --tertiary），
+// 不引用 common Sass 注入的 $primary / $secondary / $tertiary：Sass 值在主题编译期
+// 就烘进产物，而浏览器切换 prefers-color-scheme 只替换核心变量，烘焙值不跟着变
+// （曾导致深色下首页档案头仍是大块白底）。混合色改用 CSS color-mix() 现算，
+// 因此浅色与深色共用同一份令牌，不另设主题切换逻辑。
+
+// 酸黄信号：只用于状态、当前项与操作提示，不作正文色，也不作大面积底色
+$ef-signal: #fbfb45;
+// 亮黄底上的专用深字
+$ef-signal-ink: #17170c;
+
+:root {
+  --ef-signal: #{$ef-signal};
+  --ef-signal-ink: #{$ef-signal-ink};
+  // 焦点外圈用的半透明酸黄
+  --ef-signal-soft: #{rgba($ef-signal, 0.6)};
+
+  // 表面与墨色：直接跟随核心变量，随配色切换实时生效
+  --ef-surface: var(--secondary);
+  --ef-ink: var(--primary);
+  --ef-ink-muted: color-mix(in srgb, var(--primary) 70%, var(--secondary));
+  // 分隔线取正文墨色的极淡混合：普通分隔线 16%、结构线 38%，
+  // 都远离正文墨色，避免把装饰线读成文本。
+  --ef-edge: color-mix(in srgb, var(--primary) 16%, var(--secondary));
+  --ef-edge-strong: color-mix(in srgb, var(--primary) 38%, var(--secondary));
+  // 区段签底色：强调色 8% 混进表面
+  --ef-wash: color-mix(in srgb, var(--tertiary) 8%, var(--secondary));
+
+  // 编号、区段签与紧凑元数据使用等宽
+  --ef-mono: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas,
+    "Liberation Mono", monospace;
+  // 正文与标题使用系统无衬线并带中文回退
+  --ef-sans: system-ui, -apple-system, "Segoe UI", "Noto Sans SC",
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+
+  // 工程图语法：直角 + 单处不对称切角
+  --ef-cut: 12px;
+  --ef-rule: 1px;
+  --ef-tracking: 0.08em;
+}
+
+// 键盘焦点始终可见，独立于悬停状态：深色描边打底，酸黄外圈增亮。
+// 用 :where() 保持零特异性，不覆盖核心与上游既有的焦点样式。
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--ef-ink);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--ef-signal-soft);
+}
+
+// 主题不添加任何动画；若上游有悬停过渡，尊重减少动态偏好。
+@media (prefers-reduced-motion: reduce) {
+  .endfield-archive-banner,
+  .endfield-archive-banner * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+@media screen and (max-width: 390px) {
+  :root {
+    --ef-cut: 8px;
+  }
+}

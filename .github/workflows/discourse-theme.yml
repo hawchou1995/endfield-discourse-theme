@@ -1,11 +1,30 @@
+# 官方可复用主题工作流：discourse/.github/.github/workflows/discourse-theme.yml@v1
+#
+# 只传 inputs.core_ref，不覆盖 container / runs_on / skip_linting，也不额外加 action，
+# 因此 linting、check_for_tests、frontend/backend/system 三档测试全部沿用官方实现。
+#
+# 矩阵两档：
+#   v2026.11.0 —— about.json 里 minimum_discourse_version 对应的最低支持版本。
+#   latest     —— 核心主线兼容性，允许失败不取消另一档（fail-fast: false）。
 name: Discourse Theme
 
 on:
   push:
     branches:
       - main
+      # 阶段 3 的候选验证分支；阶段 4 清理时一并删除。
+      - endfield-ci
   pull_request:
+  workflow_dispatch:
 
 jobs:
   ci:
+    strategy:
+      fail-fast: false
+      matrix:
+        core_ref:
+          - v2026.11.0
+          - latest
     uses: discourse/.github/.github/workflows/discourse-theme.yml@v1
+    with:
+      core_ref: ${{ matrix.core_ref }}

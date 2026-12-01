@@ -1,0 +1,82 @@
+// 塔卫二前线档案站 · 表面风格
+// 只调整表面、边框、排版与状态提示；不改阅读顺序、编辑器控件、导航路径和核心交互。
+// 上游 Horizon 的布局、卡片与侧栏结构保持原样。
+
+body {
+  font-family: var(--ef-sans);
+}
+
+// 站点头部：用一道细线把外壳与内容面分开，不用阴影或渐变
+.d-header {
+  border-block-end: var(--ef-rule) solid var(--ef-edge-strong);
+}
+
+// 话题列表与话题卡：只加分隔线，不加纹理、底色块或缩进
+.topic-list .topic-list-body .topic-list-item,
+.topic-card {
+  border-block-end: var(--ef-rule) solid var(--ef-edge);
+}
+
+.topic-list .topic-list-body .topic-list-item:last-child {
+  border-block-end: 0;
+}
+
+// 长中文标题与超长链接不得撑出横向滚动
+.topic-list .topic-list-item .topic-title,
+.topic-list .topic-list-item .topic-title a,
+.topic-card .topic-card__title,
+.topic-body .cooked {
+  overflow-wrap: anywhere;
+}
+
+// 编号、相对时间与计数使用等宽，读起来像档案索引
+.topic-list .topic-list-item .topic-meta-data,
+.topic-list .topic-list-item .relative-date,
+.topic-list .topic-list-item .badge-posts,
+.topic-card .topic-card__meta,
+.topic-card .topic-card__stats {
+  font-family: var(--ef-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+// 次要比对信息：仍高于 4.5:1，不靠颜色深浅区分层级
+.topic-list .topic-list-item .topic-meta-data,
+.topic-card .topic-card__meta {
+  color: var(--ef-ink-muted);
+}
+
+// 当前导航项：保住核心的文字与字重状态，酸黄只作一根短线；
+// 深色描边加在黄线外侧，浅色配置下也不至于只剩一根浅黄线。
+.nav-pills > li > a.active,
+.nav-pills > li.active > a {
+  box-shadow:
+    inset 0 -4px 0 var(--ef-signal),
+    inset 0 -6px 0 var(--ef-signal-ink);
+}
+
+// 分类与区段标题：一层极浅的青色底，作为区段签而不是大面积装饰
+.category-list .category-list-header,
+.category-list tbody .category-list-item {
+  border-block-end: var(--ef-rule) solid var(--ef-edge);
+}
+
+.category-list .category-list-header {
+  background: var(--ef-wash);
+}
+
+// 侧栏当前项：延续核心的选中样式，只加左侧短标记。
+// 深色描边负责浅色配色，酸黄负责深色配色，两种配色下都能看见。
+.sidebar-section-link-wrapper .sidebar-section-link.active {
+  box-shadow:
+    inset 2px 0 0 var(--ef-signal-ink),
+    inset 4px 0 0 var(--ef-signal);
+}
+
+// 小屏：不引入新的固定宽度，保证 320px 下没有横向滚动
+@media screen and (max-width: 390px) {
+  .topic-list .topic-list-item .topic-meta-data,
+  .topic-card .topic-card__meta {
+    letter-spacing: 0;
+  }
+}
