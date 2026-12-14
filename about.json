@@ -1,8 +1,8 @@
 {
-  "name": "Endfield Frontier Archive",
+  "name": "QINGJU Frontier Archive",
   "component": false,
-  "authors": "Endfield Frontier Archive contributors (Horizon baseline by the Discourse design team)",
-  "theme_version": "1.1.0",
+  "authors": "QINGJU Frontier Archive contributors (Horizon baseline by the Discourse design team)",
+  "theme_version": "1.1.1",
   "minimum_discourse_version": "2026.11.0",
   "modifiers": {
     "svg_icons": [

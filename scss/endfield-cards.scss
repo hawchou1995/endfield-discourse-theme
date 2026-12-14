@@ -1,6 +1,7 @@
 /* Endfield / Endspace · 话题卡片
    作用域：.topic-list-item.--high-context > td.hc-topic-card
            .topic-list.--d-topic-cards .topic-list-item:not(.--high-context)
+   话题只出文字：不渲染 image_url 封面缩略图，头像与正文照旧。
    --ef-* 令牌由 endfield-tokens.scss 提供，此处不重复兜底。 */
 $ef-ease: cubic-bezier(0.4, 0, 0.2, 1);
 
@@ -14,6 +15,11 @@ $ef-ease: cubic-bezier(0.4, 0, 0.2, 1);
   }
 }
 
+/* 热态标题链接：只在黄底热态里生效（指针悬停 / 键盘焦点），提到能压过宿主 !important 白字的强度 */
+@mixin ef-hot-link {
+  :is(a.raw-topic-link, a.raw-topic-link:visited) { color: var(--ef-signal-ink) !important; }
+}
+
 /* 高信息卡热态：hover 与 focus-within 共用同一份状态，不复制两遍 */
 @mixin ef-hot {
   @include ef-ink-tokens;
@@ -23,6 +29,7 @@ $ef-ease: cubic-bezier(0.4, 0, 0.2, 1);
   --ef-edge-strong: rgba(11, 11, 11, 0.75);
   --ef-wash: rgba(11, 11, 11, 0.08);
   color: var(--ef-signal-ink);
+  @include ef-hot-link;
 
   &::before,
   &::after {
@@ -31,8 +38,7 @@ $ef-ease: cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   > .ef-card-body::before { transform: scaleX(1); }
-  > .ef-card-body::after,
-  > .hc-topic-card__cover::after { opacity: 1; }
+  > .ef-card-body::after { opacity: 1; }
   .badge-category__name { color: var(--ef-signal-ink); }
   .hc-topic-card__status { background: transparent; border-color: currentColor; color: inherit; }
   .hc-topic-card__category .badge-category__wrapper { background: transparent; border: 1px solid currentColor; }
@@ -53,6 +59,7 @@ $ef-ease: cubic-bezier(0.4, 0, 0.2, 1);
   :is(.raw-topic-link, .title, .topic-activity, .post-activity, .topic-replies) { color: var(--ef-signal-ink); }
   .badge-category__name { color: var(--ef-signal-ink); }
   .badge-category__wrapper { border: 1px solid currentColor; }
+  @include ef-hot-link;
 }
 
 /* 外壳：直角 + 轻阴影 */
@@ -93,8 +100,6 @@ td.hc-topic-card {
   @media (hover: hover) {
     &:hover {
       @include ef-hot;
-
-      .hc-topic-card__cover-img { transform: scale(1.04); }
     }
   }
 
@@ -132,39 +137,6 @@ td.hc-topic-card {
     }
 
     > * { position: relative; z-index: 1; min-width: 0; }
-  }
-
-  /* 封面：16/9 原生缩略图，无图不占位 */
-  > .hc-topic-card__cover {
-    position: relative;
-    width: 100%;
-    flex: 0 0 auto;
-    aspect-ratio: 16 / 9;
-    padding-inline: 0; /* 抵消母主题的移动端内边距 */
-    overflow: hidden;
-    background: var(--ef-wash);
-    z-index: 1;
-
-    &.--broken { display: none; } /* 加载失败：整体隐藏，不占位 */
-
-    &::after {
-      @include ef-pseudo;
-      top: var(--space-3);
-      right: var(--space-3);
-      width: 8px;
-      height: 8px;
-      background: var(--ef-signal);
-      opacity: 0;
-      transition: opacity 0.3s ease;
-    }
-  }
-
-  .hc-topic-card__cover-img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    transition: transform 0.4s $ef-ease;
   }
 
   .hc-topic-card__op { color: var(--ef-ink-muted); font-size: 11px; line-height: 1.3; }

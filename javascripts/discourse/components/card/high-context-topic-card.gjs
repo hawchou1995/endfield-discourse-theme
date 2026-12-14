@@ -132,12 +132,6 @@ export default class HighContextTopicCard extends Component {
     event.target.closest(".topic-list-item").classList.remove("selected");
   }
 
-  @action
-  onCoverError(event) {
-    // 封面加载失败时整体隐藏，避免空留白挡住内容
-    event?.target?.closest?.(".hc-topic-card__cover")?.classList.add("--broken");
-  }
-
   <template>
     {{#if @bulkSelectEnabled}}
       <BulkSelectCheckbox
@@ -149,19 +143,6 @@ export default class HighContextTopicCard extends Component {
     {{/if}}
 
     <td class="hc-topic-card">
-      {{#if @topic.image_url}}
-        <div class="hc-topic-card__cover">
-          <img
-            alt=""
-            class="hc-topic-card__cover-img"
-            decoding="async"
-            loading="lazy"
-            src={{@topic.image_url}}
-            {{on "error" this.onCoverError}}
-          />
-        </div>
-      {{/if}}
-
       <div class="ef-card-body">
       <div class="hc-topic-card__header">
         <div class="hc-topic-card__op">

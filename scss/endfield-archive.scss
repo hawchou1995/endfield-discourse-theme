@@ -1,5 +1,5 @@
 // 塔卫二前线档案站 · 首页入口主视觉：核心欢迎横幅 .welcome-banner 与自建档案头
-// .endfield-archive-banner 共用一套语法（巨号 ENDFIELD 水印、工业细格、酸黄角标、重黑题字）；
+// .endfield-archive-banner 共用一套语法（巨号 QINGJU 水印、工业细格、酸黄角标、重黑题字）；
 // 核心标题、开关与搜索控件保持原生。水印只动 transform：旧版逐帧改 text-indent（每帧回流），
 // 现在是合成层平移，逐帧零 Layout。
 
@@ -34,7 +34,7 @@ $wcopy: ".welcome-banner__wrap .welcome-banner__subheader, .welcome-banner__wrap
 
 // 水印：超重、巨号、低对比的背景字；不吃指针、不进选区，只在合成层平移
 :is(.welcome-banner__wrap, .endfield-archive-banner)::before {
-  content: "ENDFIELD · ENDFIELD · ENDFIELD · ENDFIELD · ENDFIELD · ENDFIELD ·";
+  content: "QINGJU · QINGJU · QINGJU · QINGJU · QINGJU · QINGJU ·";
   position: absolute; inset-inline-start: 0; inset-block-start: 50%; z-index: 0;
   inline-size: 118%; transform: translate3d(0, -50%, 0);
   display: block; overflow: hidden; white-space: nowrap;
@@ -55,7 +55,7 @@ $wcopy: ".welcome-banner__wrap .welcome-banner__subheader, .welcome-banner__wrap
 
   // 角标：酸黄底 + 墨字，作为“已归档”指示而不是第二个标题
   &::after {
-    content: "ENDFIELD // ARCHIVE"; position: absolute; z-index: 2;
+    content: "QINGJU // ARCHIVE"; position: absolute; z-index: 2;
     inset-block-start: clamp(0.75rem, 2vw, 1.25rem);
     inset-inline-start: clamp(1rem, 4vw, 2rem);
     padding: 0.2rem 0.5rem; background: var(--ef-signal); color: var(--ef-signal-ink);
