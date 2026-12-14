@@ -1,7 +1,3 @@
 topic_card_high_context:
   type: bool
   default: true
-
-endfield_archive_banner:
-  type: bool
-  default: true

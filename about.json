@@ -2,7 +2,7 @@
   "name": "QINGJU Frontier Archive",
   "component": false,
   "authors": "QINGJU Frontier Archive contributors (Horizon baseline by the Discourse design team)",
-  "theme_version": "1.1.1",
+  "theme_version": "1.1.2",
   "minimum_discourse_version": "2026.11.0",
   "modifiers": {
     "svg_icons": [
@@ -19,9 +19,6 @@
       "type": "setting",
       "value": "topic_card_high_context"
     }
-  },
-  "assets": {
-    "endfield_survey": "assets/endfield-survey.svg"
   },
   "color_schemes": {
     "Endfield Archive": {

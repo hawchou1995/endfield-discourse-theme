@@ -13,11 +13,10 @@
   --ef-edge-strong: color-mix(in srgb, var(--primary) 38%, var(--secondary));
   --ef-wash: color-mix(in srgb, var(--primary) 6%, var(--secondary));
   --ef-watermark: color-mix(in srgb, var(--primary) 9%, transparent);
-  // 等宽做编号与区段签，无衬线做正文并带中文回退
+  // 等宽做编号，无衬线做正文并带中文回退
   --ef-mono: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   --ef-sans: system-ui, -apple-system, "Segoe UI", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  // 工程图语法：直角、单处切角、1px 结构线
-  --ef-cut: 12px; --ef-rule: 1px; --ef-tracking: 0.08em;
+  --ef-rule: 1px;
   // 侧栏图标轨：收起 5rem / 展开 16rem（navigation 共用）
   --ef-rail: 5rem; --ef-rail-expanded: 16rem;
   --ef-rail-ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -33,18 +32,11 @@
   outline: 2px solid var(--ef-ink); outline-offset: 2px;
   box-shadow: 0 0 0 4px var(--ef-signal-soft);
 }
-// 减少动态（全局出口）：主视觉字标与入场、侧栏展开、按钮形变一律停在终态。
-// 字标伪元素静止在 translate 起点，与旧规则停在 text-indent: 0 同画。
+// 减少动态（全局出口）：欢迎横幅字标与入场、侧栏展开、按钮形变一律停在终态。
 @media (prefers-reduced-motion: reduce) {
-  .welcome-banner, .welcome-banner *, .endfield-archive-banner, .endfield-archive-banner *,
-  .welcome-banner__wrap::before, .endfield-archive-banner::before,
+  .welcome-banner, .welcome-banner *, .welcome-banner__wrap::before,
   .sidebar-wrapper, .sidebar-wrapper * {
     transition: none !important; animation: none !important;
   }
   .btn-primary, .btn-primary::before { transition: none !important; transform: none !important; }
-}
-@media screen and (max-width: 390px) {
-  :root {
-    --ef-cut: 8px;
-  }
 }

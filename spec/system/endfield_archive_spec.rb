@@ -1,36 +1,16 @@
 # frozen_string_literal: true
 
-# 「塔卫二前线档案站」首页入口与 Endspace 话题卡片的回归用例。
+# Endspace 话题卡片、原生欢迎横幅与导航的系统回归用例。
 #
-# 依据 discourse v2026.11.0（d452f325649fb2daae49cdc103180b10a3bd0f14）源码：
-# - spec/support/helpers.rb 的 upload_theme 内部调用 Theme#set_default!（theme.rb:422-430）
-#   写入 SiteSetting.default_theme_id，上传后即为站点默认主题，全程不启用核心 Horizon；
-#   入口挂在发现页布局的 discovery-list-controls-above（frontend/.../discovery/layout.gjs:58）。
-# - spec/support/system/driver.rb 用示例元数据 mobile: 选移动驱动（390×664 视口、移动 UA），
-#   小屏用例因此打 :mobile 标记，而不是只把桌面视口缩窄；color_scheme 元数据同样传给驱动，
-#   由 application_helper.rb 输出 link.light-scheme / link.dark-scheme 与 data-scheme-id。
-# - 两版驱动在用例内的 API 不同：v2026.11.0 是 page.driver.with_playwright_page，最新 latest 是
-#   MiniCapybaraDriver::CDPDriver#with_browser_page；本文件一律走 with_theme_browser，
-#   再用 emulate_media(colorScheme:) 切换明暗。
-# - enable_welcome_banner 默认 true（config/site_settings.yml:4323）且是 themeable 设置，核心
-#   欢迎横幅默认占住首页入口位，主题入口此时必须让位；themeable 设置不允许直接赋值 SiteSetting，
-#   一律经 Themes::ThemeSiteSettingManager 写入。
-# - 高信息卡片：card/high-context-topic-card.gjs 渲染
-#   .topic-list-item.--high-context > td.hc-topic-card，正文在 .ef-card-body 里，标题仍是原生
-#   .hc-topic-card__title.raw-topic-link。话题卡片只出文字：即使话题带 image_url 也不许渲染
-#   封面容器或封面图，头像照常。
-# - 巨号水印与酸黄角标是伪元素 content（scss/endfield-archive.scss:37 与 :58）：字标必须是 QINGJU，
-#   旧名 ENDFIELD 不得再出现在任何伪元素里；类名、主题设置键与配色库名（Endfield Archive /
-#   Endfield Archive Dark）沿用旧名，改名会先在这批断言上炸。
-# - 桌面侧栏是图标轨（scss/endfield-navigation.scss）：--ef-rail 5rem、--ef-rail-expanded 16rem，
-#   生效门 min-width 1025px + body.has-sidebar-page + :has(.sidebar-section-link)，管理后台排除。
-#   展开只叠在内容之上、不挤动中栏；展开后的右缘不得压进主内容，左缘贴视口。
-# - 当前项是 .sidebar-section-link:is(.active, .exact-url-match)（endfield-navigation.scss:10）：墨块
-#   底 + 反白字，悬停同色；宿主若在 :hover 上强推白底白字，主题必须自己撑住可读性。
-# - 悬停、焦点与等待都用真实浏览器输入与终态轮询：悬停走鼠标坐标或 locator.hover、指针复位走
-#   browser.mouse.move(0, 0)；CDP 侧没有 locator.focus，原生聚焦用
-#   execute_script('document.querySelector(...).focus()') 打真实 focus 事件（不改状态类）；
-#   动画终态一律用核心 wait_for(timeout:) { page.evaluate_script(JS 布尔) } 轮询，不 sleep 猜时间。
+# 依据 discourse v2026.11.0（d452f325649fb2daae49cdc103180b10a3bd0f14）：
+# - upload_theme 通过 Theme#set_default! 将上传主题设为站点默认主题。
+# - enable_welcome_banner 是 themeable 设置，由 Themes::ThemeSiteSettingManager 写入。
+# - mobile 元数据使用移动驱动与真实 UA；color_scheme 元数据传入明暗偏好。
+# - v2026.11.0 使用 with_playwright_page，latest 使用 with_browser_page；
+#   本文件通过 with_theme_browser 适配，并用 emulate_media(colorScheme:) 切换配色。
+# - 高信息卡片由 card/high-context-topic-card.gjs 渲染：话题卡片不显示封面，头像照常。
+# - 桌面侧栏是图标轨，展开不挤动中栏；当前项与宿主悬停冲突都检查真实对比度。
+# - 悬停、焦点与动画等待都由真实浏览器输入及终态轮询驱动，不通过修改状态类模拟。
 #
 # 登录用户直接 /new-topic 发帖已由 spec/system/core_features_spec.rb 覆盖，本文件只做互补断言。
 RSpec.describe "Endfield Frontier Archive theme" do
@@ -59,65 +39,21 @@ RSpec.describe "Endfield Frontier Archive theme" do
   describe "for anonymous visitors" do
     before { set_welcome_banner(false) }
 
-    it "shows the archive banner above the topic list on the homepage" do
+    it "keeps home navigation and topics visible without an archive banner" do
       visit "/"
 
-      expect(page).to have_css(".endfield-archive-banner", visible: true)
-      expect(page).to have_css(".endfield-archive-banner__title", text: "塔卫二前线档案站", visible: true)
-      # 入口是纯展示区域，不伪装成按钮，也不抢键盘焦点。
-      expect(page).to have_no_css(".endfield-archive-banner a, .endfield-archive-banner button")
-      expect(page).to have_css(".topic-list-item", visible: :all)
+      expect_no_archive_entry
+      expect_home_navigation_and_topics_first_screen
 
       capture_if_requested("home", width: 1440, height: 900)
     end
 
-    it "never overlaps the topic list with the archive banner" do
-      visit "/"
-      expect(page).to have_css(".topic-list-item", visible: :all)
-
-      layout = browser_state
-      expect(layout["bannerHeight"]).to be_positive
-      expect_banner_above_topics(layout)
-    end
-
-    it "does not show the archive banner on a topic page" do
+    it "keeps topic content visible without an archive banner" do
       topic_page.visit_topic(topic)
 
+      expect_no_archive_entry
       expect(topic_page).to have_topic_title(topic.title)
-      expect(page).to have_no_css(".endfield-archive-banner")
-    end
-
-    describe "banner lettering" do
-      it "spells QINGJU on the core welcome banner and never the old name" do
-        set_welcome_banner(true)
-        visit "/"
-
-        expect(page).to have_css(".welcome-banner", visible: true)
-        expect(page).to have_css(".welcome-banner__wrap", visible: :all)
-        expect(page).to have_no_css(".endfield-archive-banner")
-
-        state = banner_text_state
-        # 巨号水印与酸黄角标都是伪元素 content，读计算值才是真实渲染结果。
-        expect(state["watermark"]).to include("QINGJU")
-        expect(state["watermark"]).not_to include("ENDFIELD")
-        expect(state["eyebrow"]).to include("QINGJU")
-        expect(state["eyebrow"]).not_to include("ENDFIELD")
-      end
-
-      it "spells QINGJU on the archive banner water mark too" do
-        visit "/"
-
-        expect(page).to have_css(".endfield-archive-banner", visible: true)
-
-        state = banner_text_state
-        expect(state["archiveWatermark"]).to include("QINGJU")
-        expect(state["archiveWatermark"]).not_to include("ENDFIELD")
-
-        # 类名、设置键与配色库名沿用旧名：这三条锁住"只换可见文字"的边界。
-        expect(light_scheme.name).to eq("Endfield Archive")
-        expect(dark_scheme.name).to eq("Endfield Archive Dark")
-        # 设置键 endfield_archive_banner 仍生效：关掉后整块消失的用例在本文件末尾。
-      end
+      expect(page).to have_css(".d-header", visible: true)
     end
 
     describe "Endspace topic cards" do
@@ -246,41 +182,37 @@ RSpec.describe "Endfield Frontier Archive theme" do
   describe "on a mobile device", :mobile do
     before { set_welcome_banner(false) }
 
-    it "keeps the topic list on the first screen at 390x844" do
+    it "keeps home navigation and topics on the first screen at 390x844" do
       resize_window(width: 390, height: 844) do
         visit "/"
 
-        expect(page).to have_css(".endfield-archive-banner", visible: true)
-        expect(page).to have_css(".topic-list-item", visible: :all)
-
-        state = browser_state
-        expect_no_horizontal_scroll(state)
-        expect_banner_above_topics(state)
+        expect_no_archive_entry
+        expect_home_navigation_and_topics_first_screen
+        expect_no_horizontal_scroll(browser_state)
 
         capture_if_requested("home", width: 390, height: 844)
       end
     end
 
-    it "does not scroll horizontally at 320px" do
+    it "keeps home navigation and topics visible at 320px without horizontal scrolling" do
       resize_window(width: 320, height: 844) do
         visit "/"
 
-        expect(page).to have_css(".endfield-archive-banner", visible: true)
-        expect(page).to have_css(".topic-list-item", visible: :all)
+        expect_no_archive_entry
+        expect_home_navigation_and_topics_first_screen
         expect_no_horizontal_scroll(browser_state)
       end
     end
 
-    it "keeps the keyboard focus target clear of the archive banner" do
+    it "keeps keyboard focus visible and uncovered at 390px" do
       resize_window(width: 390, height: 844) do
         visit "/"
-        expect(page).to have_css(".endfield-archive-banner", visible: true)
+        expect_no_archive_entry
 
         page.send_keys(:tab)
         focus = browser_state
-
         expect(focus["tag"]).to be_present
-        expect(focus["insideBanner"]).to be(false)
+        expect(focus["focusVisible"]).to be(true)
         expect(focus["covered"]).to be(false)
       end
     end
@@ -307,12 +239,11 @@ RSpec.describe "Endfield Frontier Archive theme" do
     describe "with the core welcome banner enabled" do
       before { set_welcome_banner(true) }
 
-      it "leaves the mobile entry to the core welcome banner only" do
+      it "leaves the mobile entry to the native welcome banner only" do
         resize_window(width: 390, height: 844) do
           visit "/"
 
-          expect(page).to have_css(".welcome-banner", visible: true)
-          expect(page).to have_no_css(".endfield-archive-banner")
+          expect_native_welcome_banner
           expect(page).to have_css(".topic-list-item", visible: :all)
 
           capture_if_requested("mobile-core", width: 390, height: 844)
@@ -329,12 +260,12 @@ RSpec.describe "Endfield Frontier Archive theme" do
       sign_in(user)
     end
 
-    it "keeps the native sidebar next to the archive banner on the homepage" do
+    it "keeps the native sidebar and topics visible without an archive banner" do
       visit "/"
 
-      expect(page).to have_css(".endfield-archive-banner", visible: true)
-      expect(page).to have_css("#sidebar-section-content-categories", visible: :all)
-      expect(page).to have_css(".topic-list-item", visible: :all)
+      expect_no_archive_entry
+      expect(page).to have_css("#sidebar-section-content-categories", visible: true)
+      expect_home_navigation_and_topics_first_screen
     end
 
     it "expands the sidebar on hover without squeezing the topic column" do
@@ -403,8 +334,7 @@ RSpec.describe "Endfield Frontier Archive theme" do
           expect(hot["hovered"]).to be(true)
           expect(hot["sidebar"]["width"]).to be_within(4).of(hot["expectedExpanded"])
 
-          content_left =
-            [hot["main"], hot["list"], hot["banner"]].compact.map { |box| box["left"] }.min
+          content_left = [hot["main"], hot["list"]].compact.map { |box| box["left"] }.min
           expect(content_left).not_to be_nil
           expect(hot["sidebar"]["right"]).to be <= content_left
           expect_no_horizontal_scroll(hot)
@@ -629,26 +559,13 @@ RSpec.describe "Endfield Frontier Archive theme" do
     end
   end
 
-  it "leaves the homepage entry to the core welcome banner when it is enabled" do
+  it "keeps only the native welcome banner, site name, and search when enabled" do
     set_welcome_banner(true)
 
     visit "/"
-
-    expect(page).to have_css(".welcome-banner", visible: true)
-    expect(page).to have_no_css(".endfield-archive-banner")
+    expect_native_welcome_banner
 
     capture_if_requested("home-core", width: 1440, height: 900)
-  end
-
-  it "hides the archive banner when the endfield_archive_banner setting is off" do
-    set_welcome_banner(false)
-    theme.update_setting(:endfield_archive_banner, false)
-    theme.save!
-
-    visit "/"
-
-    expect(page).to have_css(".topic-list-item", visible: :all)
-    expect(page).to have_no_css(".endfield-archive-banner")
   end
 
   describe "color palettes" do
@@ -680,31 +597,20 @@ RSpec.describe "Endfield Frontier Archive theme" do
       capture_if_requested("home", width: 1440, height: 900)
     end
 
-    it "composites the archive banner title over a palette-driven surface" do
+    it "keeps topic titles readable in both palettes" do
       visit "/"
-      expect(page).to have_css(".endfield-archive-banner__title", visible: true)
+      expect(page).to have_css(".topic-list-item .raw-topic-link", visible: true)
 
-      light = archive_banner_title_sample
-      # 令牌必须解析成真实颜色：--ef-surface 取不到值时计算值会退化成 transparent，
-      # 档案头就会露出页面底色。
-      expect(light["bannerBackground"]).not_to include("rgba(0, 0, 0, 0)")
-      expect((light["bannerBackgroundLuminance"] - light["background"]).abs).to be <= 0.02
+      light = rendered_topic_title_luminances
       expect(contrast_ratio(light)).to be >= 4.5
 
       switch_to_dark
 
-      expect(page).to have_css(".endfield-archive-banner__title", visible: true)
-
-      dark = archive_banner_title_sample
-      expect(dark["bannerBackground"]).not_to include("rgba(0, 0, 0, 0)")
-      expect((dark["bannerBackgroundLuminance"] - dark["background"]).abs).to be <= 0.02
+      expect(page).to have_css(".topic-list-item .raw-topic-link", visible: true)
+      dark = rendered_topic_title_luminances
       expect(contrast_ratio(dark)).to be >= 4.5
-      # 深色档案头必须比浅色暗，且两者差别足够明显：只跟着核心变量走的表面才做得到。
-      expect(dark["background"]).to be < light["background"]
-      expect((light["background"] - dark["background"]).abs).to be >= 0.2
-      channel_delta =
-        light["backgroundRgb"].zip(dark["backgroundRgb"]).map { |a, b| (a - b).abs }.max
-      expect(channel_delta).to be >= 0x40
+
+      capture_if_requested("home", width: 1440, height: 900)
     end
   end
 
@@ -894,10 +800,38 @@ RSpec.describe "Endfield Frontier Archive theme" do
     expect(state["barOpacity"]).to eq(0.0)
   end
 
-  # 档案头不许压住首条话题，也不许把首条话题顶出首屏。
-  def expect_banner_above_topics(state)
-    expect(state["bannerBottom"]).to be <= state["firstTopicTop"]
+  def expect_no_archive_entry
+    expect(page).to have_no_css(".endfield-archive-banner", visible: :all)
+    expect(page).to have_no_css(".welcome-banner", visible: true)
+  end
+
+  def expect_home_navigation_and_topics_first_screen
+    expect(page).to have_css(".navigation-container", visible: true)
+    expect(page).to have_css(".topic-list-item", visible: true)
+
+    state = browser_state
+    expect(state["navigation"]).to be_present
+    expect(state["navigation"]["top"]).to be >= 0
+    expect(state["navigation"]["bottom"]).to be <= state["viewportHeight"]
+    expect(state["firstTopicTop"]).to be >= 0
     expect(state["firstTopicTop"]).to be < state["viewportHeight"]
+  end
+
+  def expect_native_welcome_banner
+    expect(page).to have_css(".welcome-banner", visible: true)
+    expect(page).to have_css(".welcome-banner__wrap", visible: true)
+    expect(page).to have_no_css(".endfield-archive-banner", visible: :all)
+    expect(page).to have_css(".welcome-banner", text: SiteSetting.title, visible: true)
+    expect(page).to have_css(
+      ".welcome-banner__search, .welcome-banner input, .welcome-banner [role='search'], .welcome-banner .search-menu-container",
+      visible: true,
+    )
+
+    state = welcome_banner_text_state
+    expect(state["watermark"]).to include("QINGJU")
+    expect(state["watermark"]).not_to include("ENDFIELD")
+    expect(state["eyebrow"]).to include("QINGJU")
+    expect(state["eyebrow"]).not_to include("ENDFIELD")
   end
 
   # 长中文标题与展开后的侧栏都不许撑出横向滚动。
@@ -956,8 +890,7 @@ RSpec.describe "Endfield Frontier Archive theme" do
     JS
   end
 
-  # 整页实测的唯一入口：一次 evaluate_script 取回卡片状态、外壳盒模型、缩略图/头像统计、焦点、
-  # 侧栏布局、横向滚动、档案头位置与配色亮度，用例按需取字段，同一个读数里各断言互相对得上。
+  # 页面实测读取卡片、焦点、首屏导航、侧栏布局、横向滚动与配色亮度。
   def browser_state
     page.evaluate_script(<<~JS)
       (() => {
@@ -973,6 +906,7 @@ RSpec.describe "Endfield Frontier Archive theme" do
             left: Math.round(rect.left),
             height: Math.round(rect.height),
             top: Math.round(rect.top),
+            bottom: Math.round(rect.bottom),
           };
         };
         const item = document.querySelector(".topic-list-item.--high-context");
@@ -991,8 +925,6 @@ RSpec.describe "Endfield Frontier Archive theme" do
         ).filter((element) => element.getBoundingClientRect().width > 0);
         const sidebar = document.querySelector(#{sidebar_selector.to_json});
         const links = sidebar ? Array.from(sidebar.querySelectorAll(".sidebar-section-link")) : [];
-        const banner = document.querySelector(".endfield-archive-banner");
-        const bannerBox = banner ? banner.getBoundingClientRect() : null;
         const firstTopic = box(document.querySelector(".topic-list-item"));
 
         // 黄底扫入层（::before）与 6px 黑顶边（::after）；transform 可能是 none /
@@ -1001,7 +933,7 @@ RSpec.describe "Endfield Frontier Archive theme" do
         const bar = style(body, "::after");
         const transform = sash ? sash.transform : null;
 
-        // 焦点终态：是谁、是否落在卡片里/档案头里、是否被别的元素盖住。
+        // 焦点终态：目标元素及其可见性遮挡状态。
         const active = document.activeElement;
         const activeBox = active && active !== document.body ? active.getBoundingClientRect() : null;
         let covered = false;
@@ -1015,9 +947,7 @@ RSpec.describe "Endfield Frontier Archive theme" do
         }
 
         const textElement = document.querySelector(".topic-list-item") || document.body;
-        const title = document.querySelector(".endfield-archive-banner__title");
-        const titleRgb = title ? composited(title) : null;
-        const bannerBackground = banner ? getComputedStyle(banner).backgroundColor : null;
+        const title = document.querySelector(".topic-list-item .raw-topic-link");
 
         return {
           ...scroll,
@@ -1044,8 +974,12 @@ RSpec.describe "Endfield Frontier Archive theme" do
           cellOpacity: cell ? parseFloat(style(cell, "::before").opacity) : 0,
           // 焦点；焦点还在 body 上时整块为 null。
           tag: activeBox ? active.tagName : null,
+          focusVisible: Boolean(
+            activeBox && activeBox.width > 0 && activeBox.height > 0 &&
+              activeBox.left >= 0 && activeBox.right <= window.innerWidth &&
+              activeBox.top >= 0 && activeBox.bottom <= window.innerHeight,
+          ),
           insideCard: Boolean(active && cell && active !== cell && cell.contains(active)),
-          insideBanner: Boolean(active && active.closest(".endfield-archive-banner")),
           covered,
           // 侧栏与中栏：悬停前后各取一次，比较侧栏是否真的展开、中栏是否被挤动。
           sidebar: box(sidebar),
@@ -1056,38 +990,32 @@ RSpec.describe "Endfield Frontier Archive theme" do
             const rect = link.getBoundingClientRect();
             return rect.width > 0 && rect.height > 0;
           }).length,
-          // 档案头与首条话题的位置。
-          bannerHeight: bannerBox ? Math.round(bannerBox.height) : 0,
-          bannerBottom: bannerBox ? Math.round(bannerBox.bottom) : -1,
+          // 首屏导航与首条话题的位置。
+          navigation: box(document.querySelector(".navigation-container")),
           firstTopicTop: firstTopic ? firstTopic.top : -1,
           viewportHeight: window.innerHeight,
-          // 配色亮度。
+          // 正文与话题标题的配色亮度。
           bodyText: luminance(getComputedStyle(textElement).color),
           bodyBackground: luminance(surface(textElement)),
-          titleText: title ? luminance(getComputedStyle(title).color) : null,
-          titleBackground: titleRgb ? luminanceOfChannels(titleRgb) : null,
-          backgroundRgb: titleRgb,
-          bannerBackground,
-          bannerBackgroundLuminance: bannerBackground ? luminance(bannerBackground) : null,
+          topicTitleText: title ? luminance(getComputedStyle(title).color) : null,
+          topicTitleBackground: title ? luminanceOfChannels(composited(title)) : null,
         };
       })()
     JS
   end
 
-  # 档案头与核心欢迎横幅的字标：伪元素 content 的计算值，含引号，直接做子串断言。
-  def banner_text_state
+  def welcome_banner_text_state
     page.evaluate_script(<<~JS)
       (() => {
-        const content = (element, pseudo) => (element ? getComputedStyle(element, pseudo).content : null);
+        const content = (pseudo) =>
+          getComputedStyle(document.querySelector(".welcome-banner__wrap"), pseudo).content;
         return {
-          watermark: content(document.querySelector(".welcome-banner__wrap"), "::before"),
-          eyebrow: content(document.querySelector(".welcome-banner__wrap"), "::after"),
-          archiveWatermark: content(document.querySelector(".endfield-archive-banner"), "::before"),
+          watermark: content("::before"),
+          eyebrow: content("::after"),
         };
       })()
     JS
   end
-
   # 按实际根字号测量侧栏和主内容的边界。
   def rail_state
     page.evaluate_script(<<~JS)
@@ -1119,10 +1047,6 @@ RSpec.describe "Endfield Frontier Archive theme" do
           sidebar: rect(sidebar),
           main: rect(document.querySelector("#main-outlet")),
           list: rect(document.querySelector(".topic-list")),
-          banner: rect(
-            document.querySelector(".endfield-archive-banner") ||
-              document.querySelector(".welcome-banner__wrap"),
-          ),
           expectedExpanded: 16 * rem,
           expectedCollapsed: 5 * rem,
           activeCount: candidates.length,
@@ -1269,15 +1193,9 @@ RSpec.describe "Endfield Frontier Archive theme" do
     { "text" => state["bodyText"], "background" => state["bodyBackground"] }
   end
 
-  def archive_banner_title_sample
+  def rendered_topic_title_luminances
     state = browser_state
-    {
-      "text" => state["titleText"],
-      "background" => state["titleBackground"],
-      "backgroundRgb" => state["backgroundRgb"],
-      "bannerBackground" => state["bannerBackground"],
-      "bannerBackgroundLuminance" => state["bannerBackgroundLuminance"],
-    }
+    { "text" => state["topicTitleText"], "background" => state["topicTitleBackground"] }
   end
 
   # 见文件头：enable_welcome_banner 是 themeable 设置，直接写 SiteSetting 会抛
