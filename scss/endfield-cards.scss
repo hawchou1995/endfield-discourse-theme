@@ -217,6 +217,8 @@ td.hc-topic-card {
   .hc-topic-card__footer {
     gap: var(--space-2) var(--space-3);
     border-top: 1px solid var(--ef-edge);
+    padding-top: var(--space-3);
+    min-width: 0;
 
     &::after { display: none; } /* 去掉母主题移动端的白色渐变遮罩 */
   }
