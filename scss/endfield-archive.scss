@@ -1,384 +1,215 @@
-// 塔卫二前线档案站 · 首页入口档案头
-//
-// 两份主视觉：核心欢迎横幅（.welcome-banner，核心开关打开时由核心渲染）
-// 与自建档案头（.endfield-archive-banner，由 endfield-archive-banner.gjs 渲染）。
-// 两者共用同一套语法，对齐原版 Endspace 的 TitleBar（reference/components/TitleBar.js:11-80）：
-//   · 满幅巨型 ENDFIELD 字标，14rem 量级、低对比，做视觉焦点而不是正文
-//   · 工业细格底纹 + 酸黄/墨色指示，重黑题字，通透留白
-//   · 字标横向缓动；prefers-reduced-motion 下停在原位
-// 不新增遮罩、播放器或启动动画；核心标题、开关与搜索控件一律保持原生。
+// 塔卫二前线档案站 · 首页入口主视觉：核心欢迎横幅 .welcome-banner 与自建档案头
+// .endfield-archive-banner 共用一套语法（巨号 ENDFIELD 水印、工业细格、酸黄角标、重黑题字）；
+// 核心标题、开关与搜索控件保持原生。水印只动 transform：旧版逐帧改 text-indent（每帧回流），
+// 现在是合成层平移，逐帧零 Layout。
 
-// 字标横向缓动：只动 text-indent（元素盒子不动），
-// 因此字标由自身的 overflow 裁切，不需要给容器加 overflow，
-// 核心搜索的下拉面板不会被裁掉。
+// 水印共享选择器：题字 / 描述 / 时序 / 小屏字号都要复用
+$wtitle: ".welcome-banner__wrap .welcome-banner__title, .welcome-banner__wrap > h1";
+$wcopy: ".welcome-banner__wrap .welcome-banner__subheader, .welcome-banner__wrap > p";
+
+// 巨号字标横移：伪元素 118% 父宽、左对齐，位移 -15.254237%（118% × 15.254237% = 父宽 18%），
+// 与旧 text-indent: 0 → -18% 同距离、同 42s / ease-in-out / alternate 周期。
 @keyframes ef-watermark-drift {
-  from {
-    text-indent: 0;
-  }
-  to {
-    text-indent: -18%;
-  }
+  from { transform: translate3d(0, -50%, 0); }
+  to { transform: translate3d(-15.254237%, -50%, 0); }
 }
 
-// 入场：短距离上浮，按 label → title → copy 依次落位
+// 入场：短距离上浮，label → title → copy 依次落位
 @keyframes ef-hero-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
 }
 
-// 供两份主视觉共用的内部混合
-@mixin ef-hero-frame {
-  position: relative;
-  isolation: isolate;
-  // 绝不裁切：核心搜索的结果面板挂在这块区域内
-  overflow: visible;
-  // 不透明表面色：深色配色下不会透出页面底
-  background-color: var(--secondary);
-  border-block: 2px solid var(--ef-ink);
-
-  // 工业细格：两组正交细线，100px 一格，比正文墨色淡得多
-  background-image: repeating-linear-gradient(
-      to right,
-      var(--ef-edge) 0 1px,
-      transparent 1px 100px
-    ),
+// 框架：不透明表面（深色下不透出页底）+ 上下墨线 + 100px 工业细格。
+// overflow-x: clip 只裁横向：水印那 18% 外溢被吃掉；纵向的下拉面板与切角照常溢出，
+// 所以挂在欢迎横幅里的核心搜索结果面板不会被切。
+:is(.welcome-banner__wrap, .endfield-archive-banner) {
+  position: relative; isolation: isolate; overflow-x: clip;
+  background-color: var(--secondary); border-block: 2px solid var(--ef-ink);
+  background-image:
+    repeating-linear-gradient(to right, var(--ef-edge) 0 1px, transparent 1px 100px),
     repeating-linear-gradient(to bottom, var(--ef-edge) 0 1px, transparent 1px 100px);
   background-size: 100px 100px;
 }
 
-@mixin ef-hero-watermark {
+// 水印：超重、巨号、低对比的背景字；不吃指针、不进选区，只在合成层平移
+:is(.welcome-banner__wrap, .endfield-archive-banner)::before {
   content: "ENDFIELD · ENDFIELD · ENDFIELD · ENDFIELD · ENDFIELD · ENDFIELD ·";
-  position: absolute;
-  inset-inline: 0;
-  inset-block-start: 50%;
-  transform: translateY(-50%);
-  z-index: 0;
-  display: block;
-  // 字标自己裁自己：盒子静止，只有文本横向缓动
-  overflow: hidden;
-  white-space: nowrap;
-  font-family: var(--ef-sans);
-  font-size: clamp(4rem, 16vw, 14rem);
-  font-weight: 900;
-  line-height: 0.85;
-  letter-spacing: -0.03em;
-  color: var(--ef-watermark);
-  pointer-events: none;
-  user-select: none;
+  position: absolute; inset-inline-start: 0; inset-block-start: 50%; z-index: 0;
+  inline-size: 118%; transform: translate3d(0, -50%, 0);
+  display: block; overflow: hidden; white-space: nowrap;
+  font-family: var(--ef-sans); font-size: clamp(4rem, 16vw, 14rem);
+  font-weight: 900; line-height: 0.85; letter-spacing: -0.03em;
+  color: var(--ef-watermark); pointer-events: none; user-select: none;
+  will-change: transform;
   animation: ef-watermark-drift 42s ease-in-out infinite alternate;
 }
 
-@mixin ef-hero-display {
-  margin-block: 0 0.75rem;
-  font-family: var(--ef-sans);
-  font-weight: 900;
-  font-size: clamp(1.75rem, 1.1rem + 2.7vw, 3.25rem);
-  line-height: 1.04;
-  letter-spacing: -0.03em;
-  color: var(--ef-ink);
-  overflow-wrap: anywhere;
-}
+.welcome-banner { margin-block-end: 1rem; }
 
-@mixin ef-hero-copy {
-  margin: 0;
-  max-inline-size: 46ch;
-  font-size: clamp(0.95rem, 0.9rem + 0.2vw, 1.05rem);
-  line-height: 1.62;
-  color: var(--ef-ink-muted);
-  overflow-wrap: anywhere;
-}
-
-// ---------------------------------------------------------------------------
-// 核心欢迎横幅
-// ---------------------------------------------------------------------------
-.welcome-banner {
-  margin-block-end: 1rem;
-}
-
+// 主视觉内容：左侧酸黄状态条用阴影，不占布局宽度
 .welcome-banner__wrap {
-  @include ef-hero-frame;
-
   padding-block: clamp(2rem, 6vw, 4.5rem);
   padding-inline: clamp(1rem, 4vw, 2rem);
-  // 左侧酸黄状态条 + 顶部墨色重线，用阴影实现，不占布局宽度
   box-shadow: inset 6px 0 0 var(--ef-signal);
 
-  // 字标
-  &::before {
-    @include ef-hero-watermark;
-  }
-
-  // 角标：酸黄底 + 墨字，作为“已归档”的指示而不是第二个标题
+  // 角标：酸黄底 + 墨字，作为“已归档”指示而不是第二个标题
   &::after {
-    content: "ENDFIELD // ARCHIVE";
-    position: absolute;
-    z-index: 2;
+    content: "ENDFIELD // ARCHIVE"; position: absolute; z-index: 2;
     inset-block-start: clamp(0.75rem, 2vw, 1.25rem);
     inset-inline-start: clamp(1rem, 4vw, 2rem);
-    padding: 0.2rem 0.5rem;
-    background: var(--ef-signal);
-    color: var(--ef-signal-ink);
-    font-family: var(--ef-mono);
-    font-size: 0.68rem;
-    font-weight: 600;
-    letter-spacing: 0.18em;
-    white-space: nowrap;
-    pointer-events: none;
+    padding: 0.2rem 0.5rem; background: var(--ef-signal); color: var(--ef-signal-ink);
+    font-family: var(--ef-mono); font-size: 0.68rem; font-weight: 600;
+    letter-spacing: 0.18em; white-space: nowrap; pointer-events: none;
   }
 
-  // 内容层压在字标之上
-  > * {
-    position: relative;
-    z-index: 1;
-  }
+  > * { position: relative; z-index: 1; } // 内容层压在字标之上
 
-  // 只命中原生标题与描述，避免把搜索结果面板里的 p / h1 一起改造
-  .welcome-banner__title,
-  & > h1 {
-    @include ef-hero-display;
-    animation: ef-hero-in 320ms var(--ef-rail-ease) both;
-  }
-
-  .welcome-banner__subheader,
-  & > p {
-    @include ef-hero-copy;
-    animation: ef-hero-in 320ms var(--ef-rail-ease) 60ms both;
-  }
-
-  // 搜索区：留出与标题的空隙，控件本身保持核心原生外观。
-  // 不动 .search-menu：结果是核心挂在里面的下拉面板，动画和间距都不该碰它。
+  // 搜索区只留空隙与入场；.search-menu 的结果面板是核心的下拉，动画和内边距都不碰
   .welcome-banner__search-menu,
   [class*="welcome-banner__controls"] {
     margin-block-start: clamp(1rem, 2.5vw, 1.75rem);
     animation: ef-hero-in 320ms var(--ef-rail-ease) 120ms both;
   }
 
-  // 标题与描述之间加一道极细的分隔，读起来像档案封面
+  // 标题与描述之间一道极细分隔，读起来像档案封面
   h1 + p,
   .welcome-banner__title + .welcome-banner__subheader {
-    padding-block-start: 0.75rem;
-    border-block-start: var(--ef-rule) solid var(--ef-edge);
+    padding-block-start: 0.75rem; border-block-start: var(--ef-rule) solid var(--ef-edge);
   }
 }
 
-// ---------------------------------------------------------------------------
-// 自建档案头（核心欢迎横幅未占位时才渲染）
-// ---------------------------------------------------------------------------
-.endfield-archive-banner {
-  @include ef-hero-frame;
+// 题字：重黑、紧行距、长词可断
+#{$wtitle},
+.endfield-archive-banner__title {
+  margin-block: 0 0.75rem; font-family: var(--ef-sans); font-weight: 900;
+  font-size: clamp(1.75rem, 1.1rem + 2.7vw, 3.25rem);
+  line-height: 1.04; letter-spacing: -0.03em; color: var(--ef-ink);
+  overflow-wrap: anywhere;
+}
 
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(120px, 18vw, 220px);
-  gap: clamp(1rem, 3vw, 2.5rem);
-  align-items: end;
+// 描述
+#{$wcopy},
+.endfield-archive-banner__copy {
+  margin: 0; max-inline-size: 46ch;
+  font-size: clamp(0.95rem, 0.9rem + 0.2vw, 1.05rem);
+  line-height: 1.62; color: var(--ef-ink-muted); overflow-wrap: anywhere;
+}
+
+// 入场时序：标题 → 描述（60ms）→ 搜索（120ms）
+#{$wtitle} { animation: ef-hero-in 320ms var(--ef-rail-ease) both; }
+#{$wcopy} { animation: ef-hero-in 320ms var(--ef-rail-ease) 60ms both; }
+
+// 自建档案头：网格两栏（正文 / 工程图），底部酸黄线，单处不对称切角
+.endfield-archive-banner {
+  display: grid; grid-template-columns: minmax(0, 1fr) clamp(120px, 18vw, 220px);
+  gap: clamp(1rem, 3vw, 2.5rem); align-items: end;
   margin-block: 0 1rem;
   padding: clamp(1.75rem, 4vw, 3.5rem) clamp(1.25rem, 4vw, 3rem);
   min-block-size: clamp(14rem, 22vw, 20rem);
   box-shadow: inset 0 -6px 0 var(--ef-signal);
 
-  // 字标
-  &::before {
-    @include ef-hero-watermark;
-  }
-
-  // 单处不对称切角：用页面底色盖掉右上角，切角贴在最底层。
-  // 横轴必须落在自己的内边距盒里：这块框只有上下两条边框，右缘没有行内边框吃掉负偏移，
-  // inset-inline-end: -2px 会让伪元素多长 2px，320px 下把文档撑成 322px（系统测试两版都挂在这）。
-  // 纵向的 -2px 与 2px 上边框精确对齐，仍落在边框盒内，两个方向都不越界。
+  // 切角：贴右上角、压在最底层。横轴必须落在自己的内边距盒里——inset-inline-end: -2px 会让伪元素
+  // 多长 2px，320px 下把文档撑成 322px（双版本系统测试都挂在这）；纵向 -2px 与 2px 上边框对齐。
   &::after {
-    content: "";
-    position: absolute;
-    inset-block-start: -2px;
-    inset-inline-end: 0;
-    inline-size: var(--ef-cut);
-    block-size: var(--ef-cut);
+    content: ""; position: absolute; inset-block-start: -2px; inset-inline-end: 0;
+    inline-size: var(--ef-cut); block-size: var(--ef-cut);
     background: var(--background-color);
     clip-path: polygon(100% 0, 0 0, 100% 100%);
-    pointer-events: none;
-    z-index: 0;
+    pointer-events: none; z-index: 0;
   }
 
   &__body {
-    position: relative;
-    z-index: 1;
-    min-inline-size: 0;
+    position: relative; z-index: 1; min-inline-size: 0;
     animation: ef-hero-in 300ms var(--ef-rail-ease) both;
   }
 
-  // 区段签：酸黄底黑字
+  // 区段签：酸黄底墨字
   &__label {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-block: 0 clamp(0.75rem, 2vw, 1.25rem);
-    padding: 0.2rem 0.5rem;
-    background: var(--ef-signal);
-    color: var(--ef-signal-ink);
-    font-family: var(--ef-mono);
-    font-size: 0.7rem;
-    font-weight: 600;
-    letter-spacing: 0.18em;
-    text-transform: uppercase;
+    display: inline-flex; align-items: center; gap: 0.5rem;
+    margin-block: 0 clamp(0.75rem, 2vw, 1.25rem); padding: 0.2rem 0.5rem;
+    background: var(--ef-signal); color: var(--ef-signal-ink);
+    font-family: var(--ef-mono); font-size: 0.7rem; font-weight: 600;
+    letter-spacing: 0.18em; text-transform: uppercase;
   }
 
   &__title {
-    @include ef-hero-display;
     font-size: clamp(1.9rem, 1.1rem + 3.2vw, 3.5rem);
     animation: ef-hero-in 300ms var(--ef-rail-ease) 50ms both;
   }
 
-  &__copy {
-    @include ef-hero-copy;
-    animation: ef-hero-in 300ms var(--ef-rail-ease) 100ms both;
-  }
+  &__copy { animation: ef-hero-in 300ms var(--ef-rail-ease) 100ms both; }
 
-  // 原创工程图：作为遮罩，颜色跟随当前配色的框线色，深浅两色都不需换图。
-  // 资产由 about.json 的 assets 映射在远端导入时上传并注入 $endfield_survey；
-  // 若站点没有取得该资产（例如未走上传的本地导入），保持隐藏而不是让 SCSS 编译失败。
+  // 工程图遮罩：颜色跟随当前配色的框线色，深浅两色都不换图。
+  // 资产由 about.json 的 assets 映射注入 $endfield_survey；站点未取得资产时保持隐藏。
   &__survey {
-    position: relative;
-    z-index: 1;
-    display: none;
-    align-self: stretch;
-    min-block-size: 110px;
-    background-color: var(--ef-edge-strong);
+    position: relative; z-index: 1; display: none; align-self: stretch;
+    min-block-size: 110px; background-color: var(--ef-edge-strong);
 
     @if variable-exists(endfield_survey) {
       display: block;
-      -webkit-mask-image: url($endfield_survey);
-      mask-image: url($endfield_survey);
-      -webkit-mask-repeat: no-repeat;
-      mask-repeat: no-repeat;
-      -webkit-mask-position: center;
-      mask-position: center;
-      -webkit-mask-size: contain;
-      mask-size: contain;
+      -webkit-mask-image: url($endfield_survey); mask-image: url($endfield_survey);
+      -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+      -webkit-mask-position: center; mask-position: center;
+      -webkit-mask-size: contain; mask-size: contain;
     }
   }
 }
 
-// ---------------------------------------------------------------------------
-// 断点
-// ---------------------------------------------------------------------------
-
 // Horizon 基线在 md 断点就收起核心欢迎横幅；首页需要它当主视觉，
-// 所以恢复断点跟随它的隐藏断点，否则 769–924px 之间会是一段空白。
+// 因此跟随它的隐藏断点恢复，否则 769–924px 之间会是一段空白。
 @media screen and (max-width: 924px) {
-  .welcome-banner {
-    display: block !important;
-  }
+  .welcome-banner { display: block !important; }
 }
 
 @media screen and (max-width: 768px) {
   .welcome-banner__wrap {
-    // 上边距 3rem：酸黄角标是绝对定位的，必须给标题让出这一条
-    // 母主题对这条横幅有自己的高优先级内边距，因此这里显式压过去
-    padding-block: 3rem 1.5rem !important;
-    padding-inline: 1rem !important;
+    // 上边距 3rem：酸黄角标是绝对定位的，必须给标题让出这一条；
+    // 母主题对这条横幅有自己的高优先级内边距，这里显式压过去
+    padding-block: 3rem 1.5rem !important; padding-inline: 1rem !important;
     box-shadow: inset 4px 0 0 var(--ef-signal);
 
-    // 小屏保留字标：降一个量级仍然是低对比水印，
-    // 裁切交给伪元素自己，320px 也不会撑出横向滚动
-    &::before {
-      display: block;
-      font-size: clamp(3.75rem, 17vw, 7rem);
-    }
+    // 小屏保留字标：降一个量级仍是低对比水印，裁切仍由框架的 overflow-x: clip 负责
+    &::before { font-size: clamp(3.75rem, 17vw, 7rem); }
+    &::after { inset-block-start: 0.5rem; inset-inline-start: 1rem; font-size: 0.62rem; }
 
-    &::after {
-      inset-block-start: 0.5rem;
-      inset-inline-start: 1rem;
-      font-size: 0.62rem;
-    }
-
-    .welcome-banner__title,
-    & > h1 {
-      font-size: clamp(1.4rem, 1.1rem + 2vw, 1.9rem);
-      margin-block-end: 0.4rem;
-    }
-
-    .welcome-banner__subheader,
-    & > p {
-      font-size: 0.9rem;
-      line-height: 1.5;
-      // 描述最多两行，保证首条话题仍在首屏
-      display: -webkit-box;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
-      overflow: hidden;
-    }
-
-    .welcome-banner__search-menu,
-    [class*="welcome-banner__controls"] {
-      margin-block-start: 0.875rem;
-    }
   }
 
+  // 小屏题字与描述：描述最多两行，保证首条话题仍在首屏
+  #{$wtitle} { font-size: clamp(1.4rem, 1.1rem + 2vw, 1.9rem); margin-block-end: 0.4rem; }
+
+  #{$wcopy} {
+    font-size: 0.9rem; line-height: 1.5;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+
+  .welcome-banner__wrap .welcome-banner__search-menu,
+  .welcome-banner__wrap [class*="welcome-banner__controls"] { margin-block-start: 0.875rem; }
+
   .endfield-archive-banner {
-    grid-template-columns: minmax(0, 1fr);
-    min-block-size: 0;
-    padding: 2.5rem 1rem 1.5rem;
-    gap: 1rem;
+    grid-template-columns: minmax(0, 1fr); min-block-size: 0;
+    padding: 2.5rem 1rem 1.5rem; gap: 1rem;
 
-    &::before {
-      display: block;
-      font-size: clamp(3.75rem, 17vw, 7rem);
-    }
-
-    &__title {
-      font-size: clamp(1.5rem, 1.1rem + 2.4vw, 2rem);
-    }
-
-    &__survey {
-      display: none;
-    }
+    &::before { font-size: clamp(3.75rem, 17vw, 7rem); }
+    &__title { font-size: clamp(1.5rem, 1.1rem + 2.4vw, 2rem); }
+    &__survey { display: none; }
   }
 }
 
 // 390px / 320px：进一步压缩，保证无横向滚动且首条话题可见
 @media screen and (max-width: 390px) {
   .welcome-banner__wrap {
-    padding-block: 3rem 1.25rem !important;
-    padding-inline: 0.875rem !important;
+    padding-block: 3rem 1.25rem !important; padding-inline: 0.875rem !important;
 
-    &::before {
-      font-size: clamp(3rem, 18vw, 5rem);
-    }
-
-    &::after {
-      inset-inline-start: 0.875rem;
-      letter-spacing: 0.12em;
-    }
+    &::before { font-size: clamp(3rem, 18vw, 5rem); }
+    &::after { inset-inline-start: 0.875rem; letter-spacing: 0.12em; }
   }
 
   .endfield-archive-banner {
     padding: 1.75rem 0.875rem 1.25rem;
 
-    &::before {
-      font-size: clamp(3rem, 18vw, 5rem);
-    }
-
-    &__copy {
-      font-size: 0.9rem;
-    }
-  }
-}
-
-// 减少动态：字标停在原位，入场动画直接落到终态
-@media (prefers-reduced-motion: reduce) {
-  .welcome-banner__wrap::before,
-  .endfield-archive-banner::before {
-    animation: none !important;
-    text-indent: 0 !important;
-  }
-
-  .welcome-banner__wrap *,
-  .endfield-archive-banner * {
-    animation: none !important;
+    &::before { font-size: clamp(3rem, 18vw, 5rem); }
+    &__copy { font-size: 0.9rem; }
   }
 }

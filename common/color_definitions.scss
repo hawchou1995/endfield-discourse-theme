@@ -1,43 +1,30 @@
-// 塔卫二前线档案站 · 配色桥
-// 这一层只做一件事：把 Discourse 的语义变量指向黑白墨色。
-// 旧版从配色 tertiary 里推导色相的写法全部移除（青绿偏色就来自那里）。
-// 强调色 = 墨色、强调底上的文字 = 表面色：切换深浅时两者自动对调，
-// 所以黑白字在任何一套配色里都够对比，不需要再按配色打补丁。
-
+// 塔卫二前线档案站 · 配色桥：把 Discourse 语义变量指向黑白墨色。
+// 强调色 = 墨色、强调底上的文字 = 表面色，切换深浅时自动对调，任何一套配色都够对比；
+// 旧版从配色 tertiary 推导色相的写法已全部移除（青绿偏色就来自那里）。
 html {
-  --accent-color: var(--primary) !important;
-  --accent-text-color: var(--secondary) !important;
-
-  // 页面底与内容面：底比内容面深（浅色）/浅（深色）一档，只留极小层次差
+  --accent-color: var(--primary) !important; --accent-text-color: var(--secondary) !important;
+  // 页底比内容面深（浅色）/ 浅（深色）一档
   --background-color: light-dark(#fafafa, #09090b) !important;
   --d-content-background: var(--secondary) !important;
-
   // 顶栏
   --header_primary-low-mid: light-dark(#52525b, #d4d4d8) !important;
   --header_primary-medium: light-dark(#3f3f46, #e4e4e7) !important;
-
   // 侧栏
   --d-sidebar-border-color: light-dark(#e4e4e7, #27272a) !important;
   --d-sidebar-link-color: light-dark(#3f3f46, #d4d4d8) !important;
   --d-sidebar-active-color: var(--primary) !important;
   --d-sidebar-suffix-color: light-dark(#71717a, #a1a1aa) !important;
-
-  // 选中、悬停、导航、链接：一律中性，靠字重与下划线区分层级，不靠色相
+  // 选中、悬停、导航、链接一律中性：靠字重与下划线区分层级，不靠色相
   --d-selected: light-dark(#e4e4e7, #27272a) !important;
   --d-hover: light-dark(#f4f4f5, #1f1f23) !important;
-  --d-nav-color--active: var(--primary) !important;
-  --d-nav-color--hover: var(--primary) !important;
+  --d-nav-color--active: var(--primary) !important; --d-nav-color--hover: var(--primary) !important;
   --link-color: var(--primary) !important;
   --link-color-hover: light-dark(#52525b, #a1a1aa) !important;
   --tertiary-hover: var(--tertiary) !important;
-
-  // 搜索
+  // 搜索与按钮
   --search-color: var(--primary) !important;
-
-  // 按钮
   --button-box-shadow: light-dark(#d4d4d8, #3f3f46) !important;
-
-  // 以下变量沿用上游的继承结构，只把值换成中性 token，
+  // 沿用上游的继承结构，只把值换成中性 token，
   // 避免核心某个组件读到未定义变量而掉回默认紫蓝。
   --d-sidebar-highlight-hover-icon: var(--d-sidebar-link-color) !important;
   --d-sidebar-highlight-hover-background: var(--d-hover) !important;
@@ -48,19 +35,9 @@ html {
   --d-sidebar-background: var(--secondary) !important;
   --d-sidebar-footer-fade: var(--secondary) !important;
   --d-sidebar-prefix-background: var(--d-selected) !important;
-  --d-sidebar-active-prefix-background: color-mix(
-    in srgb,
-    var(--primary) 12%,
-    var(--secondary)
-  ) !important;
-  --d-sidebar-highlight-prefix-background: color-mix(
-    in srgb,
-    var(--primary) 12%,
-    var(--secondary)
-  ) !important;
-  --d-sidebar-highlight-suffix-color: var(
-    --d-sidebar-active-suffix-color
-  ) !important;
+  --d-sidebar-active-prefix-background: color-mix(in srgb, var(--primary) 12%, var(--secondary)) !important;
+  --d-sidebar-highlight-prefix-background: var(--d-sidebar-active-prefix-background) !important;
+  --d-sidebar-highlight-suffix-color: var(--d-sidebar-active-suffix-color) !important;
   --d-sidebar-highlight-color: var(--primary) !important;
   --d-sidebar-highlight-background: var(--d-hover) !important;
   --d-sidebar-section-link-icon-size: 1em !important;
@@ -71,9 +48,7 @@ html {
   --discourse_id-icon-hover: var(--accent-text-color) !important;
   --discourse_id-border: var(--discourse_id-background) !important;
 }
-
-// 上游 foundation 主题把选中底写死成 --d-selected，这里改成墨色块，
-// 与侧栏当前项使用同一套黑白语法。
+// 上游 foundation 主题把选中底写死成 --d-selected，这里改成墨色块，与侧栏当前项同一套语法
 :where(.uc-modernize-foundation-theme) {
   --d-sidebar-active-background: var(--d-selected) !important;
 }

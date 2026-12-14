@@ -1,90 +1,48 @@
 // 塔卫二前线档案站 · 设计令牌
-// 只声明变量与最小焦点规则，不产生布局。
-// 表面与墨色一律引用核心的 CSS 变量（--primary / --secondary / --tertiary），
-// 不引用 common Sass 注入的 $primary / $secondary：Sass 值在主题编译期就烘进产物，
-// 浏览器切换 prefers-color-scheme 只替换核心变量，烘焙值不跟着变。
-// 混合色改用 CSS color-mix() 现算，因此浅色与深色共用同一份令牌，明暗自动可切换。
-
-// 酸黄信号：只用于当前项、状态与操作提示，不作正文色，也不作大面积底色
-$ef-signal: #fbfb45;
-// 亮黄底上的专用深字
-$ef-signal-ink: #17170c;
-
+// 表面与墨色只引用核心 CSS 变量（--primary / --secondary），不烘 Sass 值：
+// 切换配色时核心变量即变，令牌跟着变；混合色一律 color-mix() 现算，明暗共用一份。
 :root {
-  --ef-signal: #{$ef-signal};
-  --ef-signal-ink: #{$ef-signal-ink};
-  // 焦点外圈用的半透明酸黄
-  --ef-signal-soft: #{rgba($ef-signal, 0.6)};
-
-  // 表面与墨色：直接跟随核心变量，随配色切换实时生效
+  --ef-signal: #fbfb45; // 酸黄：只用于当前项、状态与操作提示，不作正文色
+  --ef-signal-ink: #17170c; // 亮黄底上的专用深字
+  --ef-signal-soft: #fbfb4599; // 焦点外圈半透明酸黄
   --ef-surface: var(--secondary);
   --ef-ink: var(--primary);
   --ef-ink-muted: color-mix(in srgb, var(--primary) 70%, var(--secondary));
-  // 分隔线取正文墨色的极淡混合：普通线 16%、结构线 38%，
-  // 都远离正文墨色，避免把装饰线读成文本。
+  // 结构线远离正文墨色：普通线 16%、结构线 38%
   --ef-edge: color-mix(in srgb, var(--primary) 16%, var(--secondary));
   --ef-edge-strong: color-mix(in srgb, var(--primary) 38%, var(--secondary));
-  // 区段签底色：墨色 6% 混进表面，保持中性
   --ef-wash: color-mix(in srgb, var(--primary) 6%, var(--secondary));
-  // 大字号水印色：墨色 8%，做低对比背景字而不是正文
   --ef-watermark: color-mix(in srgb, var(--primary) 9%, transparent);
-
-  // 编号、区段签与紧凑元数据使用等宽
-  --ef-mono: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas,
-    "Liberation Mono", monospace;
-  // 正文与标题使用系统无衬线并带中文回退
-  --ef-sans: system-ui, -apple-system, "Segoe UI", "Noto Sans SC",
-    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-
-  // 工程图语法：直角，只保留单处不对称切角
-  --ef-cut: 12px;
-  --ef-rule: 1px;
-  --ef-tracking: 0.08em;
-
-  // 侧栏图标轨宽度：收起 5rem、展开 16rem，与 endfield-navigation 共用
-  --ef-rail: 5rem;
-  --ef-rail-expanded: 16rem;
+  // 等宽做编号与区段签，无衬线做正文并带中文回退
+  --ef-mono: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --ef-sans: system-ui, -apple-system, "Segoe UI", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  // 工程图语法：直角、单处切角、1px 结构线
+  --ef-cut: 12px; --ef-rule: 1px; --ef-tracking: 0.08em;
+  // 侧栏图标轨：收起 5rem / 展开 16rem（navigation 共用）
+  --ef-rail: 5rem; --ef-rail-expanded: 16rem;
   --ef-rail-ease: cubic-bezier(0.22, 1, 0.36, 1);
-
-  // 直角：核心与上游的圆角变量统一归零，按钮、输入框、下拉、卡片都成矩形
-  --d-border-radius: 0;
-  --d-border-radius-small: 0;
-  --d-border-radius-large: 0;
-  --d-input-border-radius: 0;
-  --d-button-border-radius: 0;
-  --d-nav-pill-border-radius: 0;
-  --d-nav-pill-border-radius-rounded: 0;
-  --token-radius-normal: 0;
-  --token-radius-sm: 0;
-  --token-radius-lg: 0;
-  --d-topic-card-border-radius: 0;
+  // 直角：核心与上游的圆角变量统一归零（按钮、输入框、下拉、卡片都成矩形）
+  --d-border-radius: 0; --d-border-radius-small: 0; --d-border-radius-large: 0;
+  --d-input-border-radius: 0; --d-button-border-radius: 0; --d-nav-pill-border-radius: 0;
+  --d-nav-pill-border-radius-rounded: 0; --token-radius-normal: 0; --token-radius-sm: 0;
+  --token-radius-lg: 0; --d-topic-card-border-radius: 0;
 }
-
-// 键盘焦点始终可见，独立于悬停状态：墨色描边打底，酸黄外圈增亮。
-// 用 :where() 保持零特异性，不覆盖核心与上游既有的焦点样式。
+// 键盘焦点始终可见，独立于悬停：墨色描边打底，酸黄外圈增亮。
+// :where() 保持零特异性，不覆盖核心与上游既有的焦点样式。
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid var(--ef-ink);
-  outline-offset: 2px;
+  outline: 2px solid var(--ef-ink); outline-offset: 2px;
   box-shadow: 0 0 0 4px var(--ef-signal-soft);
 }
-
-// 减少动态：横幅字标、侧栏展开与卡片入场全部停在终态
+// 减少动态（全局出口）：主视觉字标与入场、侧栏展开、按钮形变一律停在终态。
+// 字标伪元素静止在 translate 起点，与旧规则停在 text-indent: 0 同画。
 @media (prefers-reduced-motion: reduce) {
-  .endfield-archive-banner,
-  .endfield-archive-banner *,
-  .welcome-banner,
-  .welcome-banner * {
-    transition: none !important;
-    animation: none !important;
+  .welcome-banner, .welcome-banner *, .endfield-archive-banner, .endfield-archive-banner *,
+  .welcome-banner__wrap::before, .endfield-archive-banner::before,
+  .sidebar-wrapper, .sidebar-wrapper * {
+    transition: none !important; animation: none !important;
   }
-
-  .sidebar-wrapper,
-  .sidebar-wrapper * {
-    transition: none !important;
-    animation: none !important;
-  }
+  .btn-primary, .btn-primary::before { transition: none !important; transform: none !important; }
 }
-
 @media screen and (max-width: 390px) {
   :root {
     --ef-cut: 8px;

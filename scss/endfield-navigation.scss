@@ -1,362 +1,125 @@
-// 塔卫二前线档案站 · 桌面侧栏图标轨
-//
-// 对齐原版 Endspace 的 SideNav（reference/components/SideNav.js:166-245）：
-// 桌面端侧栏默认 5rem，只显示居中的图标；鼠标移入或键盘焦点进入时展开到 16rem，
-// 露出核心原生的分区文字、计数与操作按钮。
-//
-// 展开不推话题：网格轨道宽度不动，侧栏只是把自己画到 5rem 轨道之外，
-// 因此话题列表不会因为悬停而左右跳动。
-//
-// 只在本文件内局部调整 #main-outlet-wrapper 的 --d-sidebar-width：
-// :root 上的原值保持不变，desktop-full-width.scss 的页头仍读原值，
-// 徽标与搜索不会因为侧栏收窄而被挤压。
-//
-// 固定版核心的约束（proof/sidebar.scss:110-146）：
-//   .sidebar-wrapper 是 sticky + overflow-y: auto（同时会钳住横向溢出）
-//   .sidebar-container / .sidebar-sections 都是 overflow-x: hidden
-// 所以文字由容器自己裁掉，不需要另加 display:none，收起态也没有横向滚动条。
-// 生效范围：只在确实有侧栏内容的桌面页面上收成图标轨。
-// 用户关掉侧栏时核心仍会留下一个空的 .sidebar-wrapper（proof/sidebar-wrapper.gjs:4-9），
-// 所以用 body.has-sidebar-page 加 :has(.sidebar-section-link) 做内容门，
-// 空轨不会出现；管理后台与聊天全屏页整体排除。
+// 塔卫二前线档案站 · 桌面侧栏图标轨（对齐 Endspace SideNav）：5rem 只显图标，悬停 / 焦点进入展到 16rem，
+// 露出核心原生分区文字、计数与按钮。网格轨道不动，展开不推话题。文字由核心的 overflow-x: hidden 容器自己
+// 裁掉（wrapper 是 sticky + overflow-y: auto），不需要 display:none。生效门 = has-sidebar-page +
+// :has(.sidebar-section-link)，管理后台与聊天全屏页排除；--d-sidebar-width 只在本文件局部改，:root 原值留给页头。
 @media screen and (min-width: 1025px) {
-  // 层叠：只压在话题列表上方，远低于页头、模态与浮层（核心这些都在 100+）
-  html:not(.admin-interface)
-    body.has-sidebar-page:not(.admin-area):not(.has-full-page-chat):has(
-      .sidebar-section-link
-    )
-    #main-outlet-wrapper {
-    --d-sidebar-width: var(--ef-rail);
-    // 侧栏展开时压在话题区之上，需要自己的层叠上下文
-    .sidebar-wrapper {
-      position: sticky;
-      inline-size: var(--ef-rail);
-      min-inline-size: var(--ef-rail);
-      z-index: 5;
-      transition: inline-size 220ms var(--ef-rail-ease),
-        box-shadow 220ms ease-out;
+  // 公共场景选择器：写一次，避免 Sass 长嵌套把同一条长选择器重复展开
+  $rail: "html:not(.admin-interface) body.has-sidebar-page:not(.admin-area, .has-full-page-chat):has(.sidebar-section-link) #main-outlet-wrapper";
+  $link: ".sidebar-section-link-wrapper .sidebar-section-link";
+  // 当前项两个类合成一个 :is()：状态色只声明一份，不按类名组合笛卡尔展开
+  $cur: "#{$link}:is(.active, .exact-url-match)";
+  // 悬停 / 键盘焦点：一条 :is() 顶两条选择器，长选择器下省一半体积
+  $hot: ":is(:hover, :focus-visible)";
+  $hdr: ":is(.sidebar-section-header-text, .sidebar-section-header-caret, .sidebar-section-header .sidebar-toggle-all-sections)";
+  $text: ":is(.sidebar-section-link-content-text, .sidebar-section-link-content-badge, .sidebar-section-link-suffix)";
+  $icon: ":is(.d-icon, .sidebar-section-link-prefix.icon, .sidebar-section-link-content-badge, .sidebar-section-link-suffix.icon)";
 
-      // 侧栏自身颜色来自 --d-sidebar-background（已在配色桥里指向 var(--secondary)），
-      // 不透明，展开时盖住下方话题而不会透字
-      &:hover,
-      &:focus-within {
-        inline-size: var(--ef-rail-expanded);
-        z-index: 6;
-        box-shadow: 0 0 0 1px var(--ef-edge-strong);
-      }
+  #{$rail} { --d-sidebar-width: var(--ef-rail); }
 
-      // 用户面板 / 分区编辑面板接管侧栏时，恢复成完整宽度，
-      // 否则面板内部的 --d-sidebar-width 公式会按 5rem 算
-      &:has(.sidebar-panel) {
-        inline-size: var(--ef-rail-expanded);
-        --d-sidebar-width: var(--ef-rail-expanded);
-        z-index: 6;
-      }
+  #{$rail} .sidebar-wrapper {
+    // 局部状态变量：收起 0 / 展开 1。文字与标题的可见度、延迟、指针都从这里取，
+    // 展开态因此只改写变量，不用把一整批长选择器再展开一遍。
+    --ef-shown: 0; --ef-delay: 0ms; --ef-hdr-pe: none;
+    --ef-foot-justify: center; --ef-foot-pad: 0;
+    position: sticky; inline-size: var(--ef-rail); min-inline-size: var(--ef-rail);
+    z-index: 5; // 只压在话题列表上方，远低于页头、模态与浮层（核心都在 100+）
+    transition: inline-size 220ms var(--ef-rail-ease), box-shadow 220ms ease-out;
 
-      .sidebar-container {
-        inline-size: 100%;
-        border-right: var(--ef-rule) solid var(--ef-edge);
-      }
+    // 侧栏底色已指向 --secondary，展开时盖住话题而不透字；分区左右内边距归零，
+    // 图标列自己负责水平定位，收起 / 展开两态图标不左右跳。
+    .sidebar-container { inline-size: 100%; border-right: var(--ef-rule) solid var(--ef-edge); }
+    .sidebar-sections { padding-inline: 0; }
 
-      // 分区的左右内边距归零：图标列自己负责水平定位，
-      // 这样收起/展开两态图标不会左右跳一下
-      .sidebar-sections {
-        padding-inline: 0;
-      }
+    // 分区标题收起态整行淡出，但保留行高，展开时不纵向跳动。用 opacity 而不是 display/visibility：
+    // 键盘仍能 Tab 进折叠开关，一进去 :focus-within 就展开。
+    .sidebar-section-header { padding-inline: 0.75rem; }
+    #{$hdr} { opacity: var(--ef-shown); pointer-events: var(--ef-hdr-pe);
+      transition: opacity 160ms var(--ef-rail-ease) var(--ef-delay); }
 
-      // ---- 分区标题 ----------------------------------------------------
-      // 收起态整行隐去（保留行高，展开时不会纵向跳动）。
-      // 用 opacity 而不是 display/visibility：键盘仍能 Tab 进折叠开关，
-      // 一进去 :focus-within 就把轨道展开，控件随即可见可用。
-      .sidebar-section-header {
-        padding-inline: 0.75rem;
-        transition: opacity 160ms var(--ef-rail-ease);
-      }
+    // 链接行：图标列固定 5rem 并居中，文字从它右侧长出来（与 Endspace 的 icon wrap 一致）
+    #{$link} {
+      padding-inline: 0; gap: 0; border-radius: 0; overflow: hidden;
+      transition: background-color 120ms ease-out, color 120ms ease-out;
 
-      .sidebar-section-header-text,
-      .sidebar-section-header-caret,
-      .sidebar-section-header .sidebar-toggle-all-sections {
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity 160ms var(--ef-rail-ease);
-      }
+      .sidebar-section-link-prefix { flex: 0 0 var(--ef-rail); inline-size: var(--ef-rail);
+        display: flex; align-items: center; justify-content: center; margin-inline-end: 0; }
+      .d-icon { font-size: 1.15em; width: 1.15em; height: 1.15em; transition: color 120ms ease-out; }
+      .sidebar-section-link-content-text { padding-inline-end: 0.5rem; letter-spacing: 0.01em; }
 
-      &:hover,
-      &:focus-within {
-        .sidebar-section-header-text,
-        .sidebar-section-header-caret,
-        .sidebar-section-header .sidebar-toggle-all-sections {
-          opacity: 1;
-          pointer-events: auto;
-          transition-delay: 60ms;
-        }
-      }
+      // 文字、计数与后缀：收起态被容器裁掉，展开时随 --ef-shown 淡入
+      #{$text} { opacity: var(--ef-shown); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        transition: opacity 140ms var(--ef-rail-ease) var(--ef-delay); }
+    }
 
-      // ---- 链接行 ------------------------------------------------------
-      .sidebar-section-link-wrapper .sidebar-section-link {
-        padding-inline: 0;
-        gap: 0;
-        border-radius: 0;
-        overflow: hidden;
-        transition: background-color 120ms ease-out, color 120ms ease-out;
-      }
+    // 当前项：墨块 + 酸黄竖条。浅色下黑块白字，深色下自动对调；黄条外侧再压一道深色内线，
+    // 白块上的酸黄不至于糊成一片。悬停 / 焦点态与本态同色，图标反色也在同一层，
+    // 故不再重写一份 hover 声明：本规则特异性远高于核心的 .sidebar-section-link:hover。
+    #{$cur} {
+      background: var(--ef-ink); color: var(--ef-surface); font-weight: 700;
+      box-shadow: inset 3px 0 0 var(--ef-signal-ink), inset 6px 0 0 var(--ef-signal);
+      #{$icon} { color: var(--ef-surface); }
+      .sidebar-section-link-content-badge { background: transparent; }
+    }
 
-      // 图标列固定 5rem 并在其中居中：收起态图标居中，
-      // 展开态图标停在原地、文字从它右侧长出来（与 Endspace 的 5rem icon wrap 一致）
-      .sidebar-section-link-wrapper
-        .sidebar-section-link
-        .sidebar-section-link-prefix {
-        flex: 0 0 var(--ef-rail);
-        inline-size: var(--ef-rail);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        margin-inline-end: 0;
-      }
+    // 普通项悬停：中性浅底，比当前项轻一档
+    #{$link}:not(.active, .exact-url-match):hover { background: var(--d-hover); color: var(--ef-ink); }
 
-      .sidebar-section-link-wrapper .sidebar-section-link .d-icon {
-        font-size: 1.15em;
-        width: 1.15em;
-        height: 1.15em;
-        transition: color 120ms ease-out;
-      }
+    // ---- 新建话题 ----
+    // 收起态：轨道内居中的方图标，墨块底 + 酸黄图标（与当前项同一套语法）。原生包装层带不对称外边距
+    // （左 --space-2、右 --space-6），左右改成同值才落在轨道中线上。只改这一个按钮（id 与类名同时命中，
+    // 页头同名按钮不受影响），不加 pointer-events 拦截。
+    .sidebar-new-topic-button__wrapper { margin-inline: 0.5rem; padding-inline: 0; margin-block-end: 0.5rem; }
 
-      // 文字、计数与后缀：收起态被容器裁掉，展开时淡入
-      .sidebar-section-link-wrapper
-        .sidebar-section-link
-        .sidebar-section-link-content-text,
-      .sidebar-section-link-wrapper
-        .sidebar-section-link
-        .sidebar-section-link-content-badge,
-      .sidebar-section-link-wrapper
-        .sidebar-section-link
-        .sidebar-section-link-suffix {
-        opacity: 0;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        transition: opacity 140ms var(--ef-rail-ease);
-      }
+    #create-topic.sidebar-new-topic-button {
+      // 收起 / 展开的差异全收进局部变量：展开态只改写它们，不重复一整批声明
+      --ef-btn-bg: var(--ef-signal-ink); --ef-btn-fg: var(--ef-signal);
+      --ef-btn-gap: 0; --ef-btn-pad: 0; --ef-btn-justify: center; --ef-btn-size: 2.5rem;
+      --ef-label-pos: absolute; --ef-label-size: 1px; --ef-label-clip: inset(50%);
+      &::before { content: none; display: none; } // 主题给 .btn-primary 的左侧指示条会破坏居中
+      position: relative; display: flex; align-items: center; justify-content: var(--ef-btn-justify);
+      gap: var(--ef-btn-gap); inline-size: var(--ef-btn-size); block-size: 2.5rem; margin-inline: auto;
+      padding-block: 0; padding-inline: var(--ef-btn-pad); border: 0; border-radius: 0;
+      background: var(--ef-btn-bg); color: var(--ef-btn-fg);
+      font-weight: 700; letter-spacing: 0.02em; white-space: nowrap;
+      transition: inline-size 220ms var(--ef-rail-ease), background-color 140ms ease-out,
+        color 140ms ease-out;
 
-      // 文字左缘贴住图标列，右缘留出内边距
-      .sidebar-section-link-wrapper
-        .sidebar-section-link
-        .sidebar-section-link-content-text {
-        padding-inline-end: 0.5rem;
-        letter-spacing: 0.01em;
-      }
+      // 标签视觉隐藏但不删：发帖按钮的可用名就是这段文字，display:none 会让读屏只剩无名加号
+      .d-button-label { position: var(--ef-label-pos); inline-size: var(--ef-label-size);
+        block-size: var(--ef-label-size); clip-path: var(--ef-label-clip); overflow: hidden;
+        white-space: nowrap; text-overflow: ellipsis; min-inline-size: 0; }
+      .d-icon { margin: 0; color: var(--ef-btn-fg); transition: color 120ms ease-out; }
+      &#{$hot} { --ef-btn-bg: var(--ef-signal); --ef-btn-fg: var(--ef-signal-ink); }
+    }
 
-      &:hover,
-      &:focus-within {
-        .sidebar-section-link-wrapper
-          .sidebar-section-link
-          .sidebar-section-link-content-text,
-        .sidebar-section-link-wrapper
-          .sidebar-section-link
-          .sidebar-section-link-content-badge,
-        .sidebar-section-link-wrapper
-          .sidebar-section-link
-          .sidebar-section-link-suffix {
-          opacity: 1;
-          transition-delay: 60ms;
-        }
-      }
+    // ---- 底部操作：核心是纯图标按钮，收起态居中 ----
+    .sidebar-footer-wrapper { padding-inline: 0; }
+    .sidebar-footer-actions { gap: 0.25rem; justify-content: var(--ef-foot-justify);
+      padding-inline-start: var(--ef-foot-pad); }
+    .sidebar-footer-actions-button { flex: 0 0 2.5rem; inline-size: 2.5rem; block-size: 2.5rem;
+      display: flex; align-items: center; justify-content: center; border-radius: 0;
+      transition: background-color 120ms ease-out, color 120ms ease-out;
+      &:hover { background: var(--ef-ink); color: var(--ef-surface); } }
 
-      // ---- 当前项：墨块 + 酸黄竖条 --------------------------------------
-      // 浅色下是黑块白字，深色下自动对调成白块黑字。
-      // 黄条外侧再压一道深色内线：白块上的酸黄不至于糊成一片。
-      .sidebar-section-link-wrapper .sidebar-section-link.active,
-      .sidebar-section-link-wrapper .sidebar-section-link.exact-url-match {
-        background: var(--ef-ink);
-        color: var(--ef-surface);
-        font-weight: 700;
-        box-shadow:
-          inset 3px 0 0 var(--ef-signal-ink),
-          inset 6px 0 0 var(--ef-signal);
+    // ---- 展开态：指针悬停或键盘焦点进入（:is() 一条顶两条，子规则整体不再翻倍）----
+    &:is(:hover, :focus-within) {
+      inline-size: var(--ef-rail-expanded); z-index: 6;
+      box-shadow: 0 0 0 1px var(--ef-edge-strong);
+      --ef-shown: 1; --ef-delay: 60ms; --ef-hdr-pe: auto;
+      --ef-foot-justify: flex-start; --ef-foot-pad: 0.75rem;
 
-        .sidebar-section-link-prefix.icon,
-        .sidebar-section-link-content-badge,
-        .sidebar-section-link-suffix.icon,
-        .d-icon {
-          color: var(--ef-surface);
-        }
-
-        .sidebar-section-link-content-badge {
-          background: transparent;
-        }
-
-        // 当前项自己也要能悬停：保持墨块与反色图标，
-        // 否则背景变灰而图标仍是反色，字和图一起掉对比
-        &:hover,
-        &:focus-visible {
-          background: var(--ef-ink);
-          color: var(--ef-surface);
-
-          .d-icon,
-          .sidebar-section-link-prefix.icon,
-          .sidebar-section-link-content-badge,
-          .sidebar-section-link-suffix.icon {
-            color: var(--ef-surface);
-          }
-        }
-      }
-
-      // 普通项悬停：中性浅底，比当前项轻一档
-      .sidebar-section-link-wrapper
-        .sidebar-section-link:not(.active):not(.exact-url-match):hover {
-        background: var(--d-hover);
-        color: var(--ef-ink);
-      }
-
-      // ---- 新建话题 -----------------------------------------------------
-      // 核心的发帖按钮在分区列表之前（#create-topic + .sidebar-new-topic-button），
-      // 原生是「左内边距 + 图标 + 文字标签」。轨道收成 5rem 后装不下这一整行，
-      // 标签会被 .sidebar-container 的 overflow-x: hidden 裁成半个字。
-      // 收起态：轨道内居中的方图标，墨块底 + 酸黄图标（黄黑反差，与当前项同一套语法）；
-      // 展开（hover / focus-within）才恢复满宽按钮，标签完整可见。
-      // 只改这一个按钮：id 与类名同时命中，页头的同名按钮不受影响；
-      // 也不加任何 pointer-events 拦截，点击热区始终是按钮自己。
-      // 原生包装层带不对称外边距（左 --space-2、右 --space-6），
-      // 居中按钮会被右重外边距推偏；左右改成同值，按钮才落在轨道中线上。
-      .sidebar-new-topic-button__wrapper {
-        margin-inline: 0.5rem;
-        padding-inline: 0;
-        margin-block-end: 0.5rem;
-      }
-
+      // 满宽按钮：标签与图标并排，标签回到正常流并带省略号，长标签不会把按钮顶宽
       #create-topic.sidebar-new-topic-button {
-        // 主题给 .btn-primary 加的左侧指示条会破坏居中，这个按钮不用它
-        &::before {
-          content: none;
-          display: none;
-        }
-
-        position: relative;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 0;
-        inline-size: 2.5rem;
-        block-size: 2.5rem;
-        margin-inline: auto;
-        padding: 0;
-        border: 0;
-        border-radius: 0;
-        background: var(--ef-signal-ink);
-        color: var(--ef-signal);
-        font-weight: 700;
-        letter-spacing: 0.02em;
-        white-space: nowrap;
-        transition: inline-size 220ms var(--ef-rail-ease),
-          background-color 140ms ease-out, color 140ms ease-out;
-
-        // 收起态标签不占位，但仍留在无障碍树里：
-        // 发帖按钮的可用名就是这段文字，直接 display:none 会让读屏只剩一个无名的加号图标。
-        // 用视觉隐藏而不是删除，展开时再放回正常流。
-        .d-button-label {
-          position: absolute;
-          inline-size: 1px;
-          block-size: 1px;
-          overflow: hidden;
-          clip-path: inset(50%);
-          white-space: nowrap;
-        }
-
-        .d-icon {
-          margin: 0;
-          color: var(--ef-signal);
-          transition: color 120ms ease-out;
-        }
-
-        // 悬停 / 键盘聚焦：黄块黑字，按下就有反馈
-        &:hover,
-        &:focus-visible {
-          background: var(--ef-signal);
-          color: var(--ef-signal-ink);
-
-          .d-icon {
-            color: var(--ef-signal-ink);
-          }
-        }
+        --ef-btn-bg: var(--ef-signal); --ef-btn-fg: var(--ef-signal-ink);
+        --ef-btn-gap: 0.5rem; --ef-btn-pad: 0.75rem; --ef-btn-justify: flex-start; --ef-btn-size: 100%;
+        --ef-label-pos: static; --ef-label-size: auto; --ef-label-clip: none;
+        &#{$hot} { --ef-btn-bg: var(--ef-signal-ink); --ef-btn-fg: var(--ef-signal); }
       }
+    }
 
-      // 展开态：满宽按钮，标签与图标并排
-      &:hover,
-      &:focus-within {
-        #create-topic.sidebar-new-topic-button {
-          gap: 0.5rem;
-          inline-size: 100%;
-          padding-inline: 0.75rem;
-          justify-content: flex-start;
-          background: var(--ef-signal);
-          color: var(--ef-signal-ink);
-
-          // 展开态把标签放回正常流：块级 + 省略号，长标签不会把按钮顶宽
-          .d-button-label {
-            position: static;
-            display: block;
-            inline-size: auto;
-            block-size: auto;
-            clip-path: none;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            min-inline-size: 0;
-          }
-
-          .d-icon {
-            color: var(--ef-signal-ink);
-          }
-
-          &:hover,
-          &:focus-visible {
-            background: var(--ef-signal-ink);
-            color: var(--ef-signal);
-
-            .d-icon {
-              color: var(--ef-signal);
-            }
-          }
-        }
-      }
-
-      // ---- 底部操作 ----------------------------------------------------
-      // 核心这里是纯图标按钮（proof/footer.gjs:44-56），居中即可
-      .sidebar-footer-wrapper {
-        padding-inline: 0;
-      }
-
-      .sidebar-footer-actions {
-        justify-content: center;
-        gap: 0.25rem;
-      }
-
-      .sidebar-footer-actions-button {
-        flex: 0 0 2.5rem;
-        inline-size: 2.5rem;
-        block-size: 2.5rem;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        border-radius: 0;
-        transition: background-color 120ms ease-out, color 120ms ease-out;
-      }
-
-      &:hover,
-      &:focus-within {
-        .sidebar-footer-actions {
-          justify-content: flex-start;
-          padding-inline-start: 0.75rem;
-        }
-
-        .sidebar-footer-actions-button {
-          flex-basis: 2.5rem;
-        }
-      }
-
-      .sidebar-footer-actions-button:hover {
-        background: var(--ef-ink);
-        color: var(--ef-surface);
-      }
+    // 用户面板 / 分区编辑面板接管侧栏时恢复满宽，否则面板内部的 --d-sidebar-width 按 5rem 算
+    &:has(.sidebar-panel) {
+      inline-size: var(--ef-rail-expanded); --d-sidebar-width: var(--ef-rail-expanded); z-index: 6;
     }
   }
 }
