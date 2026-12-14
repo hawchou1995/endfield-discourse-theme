@@ -1,0 +1,683 @@
+/* ==========================================================================
+   Endfield / Endspace 风格 · 话题卡片
+   作用域：
+     1) .topic-list-item.--high-context > td.hc-topic-card
+     2) .topic-list.--d-topic-cards .topic-list-item:not(.--high-context)
+   使用变量（全部带兜底）：
+     --ef-signal / --ef-signal-ink / --ef-ink / --ef-edge / --ef-edge-strong
+     --ef-ink-muted / --ef-surface / --ef-mono / --ef-wash
+   断点用裸媒体查询对齐 Discourse sm（767px）。
+   ========================================================================== */
+
+/* 卡片热态（hover / focus-within）：只换变量和极少数强调色，
+   所有依赖变量的文字自动转深，深色方案下也不会在黄底上出浅字。 */
+@mixin ef-signal-ink-state {
+  --ef-ink: var(--ef-signal-ink, #0b0b0b);
+  --ef-ink-muted: var(--ef-signal-ink, #0b0b0b);
+  --ef-edge: rgba(11, 11, 11, 0.35);
+  --ef-edge-strong: rgba(11, 11, 11, 0.75);
+  --ef-wash: rgba(11, 11, 11, 0.08);
+  --primary: var(--ef-signal-ink, #0b0b0b);
+  --primary-high: var(--ef-signal-ink, #0b0b0b);
+  --primary-medium: var(--ef-signal-ink, #0b0b0b);
+  --primary-very-low: transparent;
+  --title-color--read: var(--ef-signal-ink, #0b0b0b);
+  --badge-category-text: var(--ef-signal-ink, #0b0b0b);
+  --badge-category-bg: transparent;
+  color: var(--ef-signal-ink, #0b0b0b);
+
+  /* 黑顶边在热态显形 */
+  > .ef-card-body::after {
+    opacity: 1;
+  }
+
+  .hc-topic-card__title,
+  .hc-topic-card__title a,
+  .hc-topic-card__title a:visited {
+    color: var(--ef-signal-ink, #0b0b0b);
+  }
+
+  .hc-topic-card__status {
+    background: transparent;
+    border-color: currentColor;
+    color: inherit;
+  }
+
+  .hc-topic-card__category .badge-category__wrapper {
+    background: transparent;
+    border: 1px solid currentColor;
+  }
+
+  .badge-category__name {
+    color: var(--ef-signal-ink, #0b0b0b);
+  }
+
+  /* 标签：黑底白字 */
+  .hc-topic-card__tags .discourse-tag {
+    background: var(--ef-signal-ink, #0b0b0b);
+    border-color: transparent;
+    color: #fff;
+  }
+
+  .hc-topic-card__footer {
+    border-top-color: rgba(11, 11, 11, 0.25);
+  }
+
+  .hc-topic-card__access-arrow {
+    transform: translateX(3px);
+  }
+}
+
+/* 低信息卡热态：表格是 grid，直接在整行换底色，不动栅格 */
+@mixin ef-low-signal-state {
+  background: var(--ef-signal, #fbfb45) !important;
+  color: var(--ef-signal-ink, #0b0b0b);
+  --primary: var(--ef-signal-ink, #0b0b0b);
+  --primary-high: var(--ef-signal-ink, #0b0b0b);
+  --primary-medium: var(--ef-signal-ink, #0b0b0b);
+  --primary-500: var(--ef-signal-ink, #0b0b0b);
+  --primary-600: var(--ef-signal-ink, #0b0b0b);
+  --title-color--read: var(--ef-signal-ink, #0b0b0b);
+  --badge-category-text: var(--ef-signal-ink, #0b0b0b);
+  --badge-category-bg: transparent;
+
+  &::before {
+    opacity: 1;
+  }
+
+  /* 低信息卡的文字节点多走链路色，逐一钉死在深墨上 */
+  .raw-topic-link,
+  .title,
+  .topic-activity,
+  .post-activity,
+  .topic-replies {
+    color: var(--ef-signal-ink, #0b0b0b);
+  }
+
+  .badge-category__name {
+    color: var(--ef-signal-ink, #0b0b0b);
+  }
+
+  .badge-category__wrapper {
+    border: 1px solid currentColor;
+  }
+}
+
+/* ==========================================================================
+   外壳：直角 + 轻阴影
+   ========================================================================== */
+
+.topic-list .topic-list-item.--high-context {
+  display: block;
+  padding: 0;
+  border-radius: 0;
+  background: var(--ef-surface, var(--secondary));
+  border: 1px solid var(--ef-edge, var(--primary-low));
+  /* 一层贴边描影 + 一层很淡的抬升 */
+  box-shadow:
+    0 1px 0 0 var(--ef-edge, var(--primary-low)),
+    0 10px 24px -18px rgba(0, 0, 0, 0.45);
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    background-color 0.2s ease;
+
+  &.selected,
+  &.bulk-selected {
+    background: var(--ef-surface, var(--secondary));
+    border-color: var(--ef-ink, var(--primary));
+  }
+}
+
+td.hc-topic-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 0;
+  border-radius: 0;
+  /* 不裁剪：键盘焦点环必须完整可见 */
+  overflow: visible;
+  color: var(--ef-ink, var(--primary));
+}
+
+/* 对角 L 定位标记：静息 0，热态 16px */
+td.hc-topic-card::before,
+td.hc-topic-card::after {
+  content: "";
+  position: absolute;
+  width: 0;
+  height: 0;
+  z-index: 3;
+  opacity: 0;
+  pointer-events: none;
+  border-style: solid;
+  border-width: 0;
+  border-color: var(--ef-ink, var(--primary));
+  transition:
+    opacity 0.2s ease,
+    width 0.3s ease,
+    height 0.3s ease;
+}
+
+td.hc-topic-card::before {
+  top: 0;
+  left: 0;
+  border-top-width: 3px;
+  border-left-width: 3px;
+}
+
+td.hc-topic-card::after {
+  right: 0;
+  bottom: 0;
+  border-bottom-width: 3px;
+  border-right-width: 3px;
+}
+
+td.hc-topic-card:focus-within::before,
+td.hc-topic-card:focus-within::after {
+  opacity: 1;
+  width: 16px;
+  height: 16px;
+}
+
+td.hc-topic-card:focus-within {
+  @include ef-signal-ink-state;
+}
+
+td.hc-topic-card:focus-within > .ef-card-body::before {
+  transform: scaleX(1);
+}
+
+@media (hover: hover) {
+  .topic-list .topic-list-item.--high-context:hover {
+    border-color: var(--ef-edge-strong, var(--ef-ink, var(--primary)));
+    box-shadow:
+      0 2px 0 0 var(--ef-ink, var(--primary)),
+      0 18px 34px -24px rgba(0, 0, 0, 0.55);
+  }
+
+  td.hc-topic-card:hover::before,
+  td.hc-topic-card:hover::after {
+    opacity: 1;
+    width: 16px;
+    height: 16px;
+  }
+
+  td.hc-topic-card:hover > .ef-card-body::before {
+    transform: scaleX(1);
+  }
+
+  td.hc-topic-card:hover {
+    @include ef-signal-ink-state;
+  }
+}
+
+/* ==========================================================================
+   正文容器：黄底扫入层 + 黑顶边
+   ========================================================================== */
+
+td.hc-topic-card > .ef-card-body {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 0.75rem);
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--space-4, 1rem) var(--space-5, 1.25rem);
+  overflow: visible;
+}
+
+/* 扫入层：左→右 scaleX(0→1) 300ms，pointer-events 关闭，不抢点击 */
+td.hc-topic-card > .ef-card-body::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: var(--ef-signal, #fbfb45);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  pointer-events: none;
+}
+
+/* 黑顶边 6px：静息隐形，热态显形 */
+td.hc-topic-card > .ef-card-body::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 6px;
+  z-index: 2;
+  background: var(--ef-ink, #111);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+
+/* 内容压在扫入层之上，点击目标只有内容本身 */
+td.hc-topic-card > .ef-card-body > * {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+
+/* ==========================================================================
+   封面：16/9 原生缩略图，无图无留白
+   ========================================================================== */
+
+td.hc-topic-card > .hc-topic-card__cover {
+  position: relative;
+  width: 100%;
+  flex: 0 0 auto;
+  aspect-ratio: 16 / 9;
+  padding-inline: 0; /* 抵消母主题的移动端内边距 */
+  overflow: hidden;
+  background: var(--ef-wash, var(--primary-very-low));
+  z-index: 1;
+}
+
+/* 加载失败：整体隐藏，不占位、不挡内容 */
+td.hc-topic-card > .hc-topic-card__cover.--broken {
+  display: none;
+}
+
+td.hc-topic-card .hc-topic-card__cover-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 黄点标记：右上角 */
+td.hc-topic-card > .hc-topic-card__cover::after {
+  content: "";
+  position: absolute;
+  top: var(--space-3, 0.75rem);
+  right: var(--space-3, 0.75rem);
+  width: 8px;
+  height: 8px;
+  background: var(--ef-signal, #fbfb45);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+
+td.hc-topic-card:focus-within > .hc-topic-card__cover::after {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  td.hc-topic-card:hover .hc-topic-card__cover-img {
+    transform: scale(1.04);
+  }
+
+  td.hc-topic-card:hover > .hc-topic-card__cover::after {
+    opacity: 1;
+  }
+}
+
+/* ==========================================================================
+   元信息 / 标题 / 摘要
+   ========================================================================== */
+
+td.hc-topic-card .hc-topic-card__op {
+  align-items: center;
+  gap: var(--space-2, 0.5rem);
+  color: var(--ef-ink-muted, var(--primary-medium));
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+td.hc-topic-card .hc-topic-card__op-timestamp,
+td.hc-topic-card .hc-topic-card__op-name {
+  font-family: var(--ef-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+td.hc-topic-card .hc-topic-card__op-timestamp {
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+td.hc-topic-card .hc-topic-card__op-name {
+  letter-spacing: 0.04em;
+  color: var(--ef-ink-muted, var(--primary-medium));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+td.hc-topic-card .hc-topic-card__avatar .avatar {
+  border-radius: 0;
+  height: 28px;
+  width: 28px;
+}
+
+td.hc-topic-card .hc-topic-card__content {
+  gap: var(--space-2, 0.5rem);
+  min-width: 0;
+}
+
+/* 标题：24–30px / 900，长中文不撑横向滚动 */
+td.hc-topic-card .hc-topic-card__title {
+  font-size: clamp(24px, 2.2vw, 30px);
+  font-weight: 900;
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  color: var(--ef-ink, var(--primary));
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  min-width: 0;
+  max-width: 100%;
+}
+
+td.hc-topic-card .hc-topic-card__title a {
+  font-size: inherit;
+  font-weight: inherit;
+  color: inherit;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* 标题内的未读点 / 徽章不跟随标题字号放大 */
+td.hc-topic-card .hc-topic-card__title > :not(a) {
+  font-size: var(--font-down-2, 0.75rem);
+  font-weight: 700;
+  line-height: 1.2;
+  vertical-align: middle;
+}
+
+/* 原生摘要 2–3 行；选择器带上 .--high-context 祖先以压过母主题的 2 行规则 */
+.topic-list-item.--high-context td.hc-topic-card .topic-excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  width: 100%;
+  max-width: 100%;
+  font-size: var(--font-0, 1rem);
+  line-height: 1.55;
+  color: var(--ef-ink-muted, var(--primary-high));
+  overflow-wrap: anywhere;
+}
+
+.topic-list-item.--high-context td.hc-topic-card .topic-excerpt .excerpt__contents {
+  color: inherit;
+}
+
+/* ==========================================================================
+   上下文 / 标签 / 统计 / ACCESS
+   ========================================================================== */
+
+td.hc-topic-card .hc-topic-card__context {
+  gap: var(--space-2, 0.5rem);
+}
+
+td.hc-topic-card .hc-topic-card__last-reply,
+td.hc-topic-card .hc-topic-card__assigned {
+  border-radius: 0;
+  background: var(--ef-wash, var(--primary-very-low));
+  border: 1px solid var(--ef-edge, transparent);
+  color: var(--ef-ink-muted, var(--primary-medium));
+  font-size: 11px;
+}
+
+td.hc-topic-card .hc-topic-card__last-reply-name,
+td.hc-topic-card .hc-topic-card__assigned-name,
+td.hc-topic-card .hc-topic-card__time {
+  font-family: var(--ef-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+td.hc-topic-card .hc-topic-card__time {
+  color: var(--ef-ink-muted, var(--primary-medium));
+}
+
+td.hc-topic-card .hc-topic-card__footer {
+  gap: var(--space-2, 0.5rem) var(--space-3, 0.75rem);
+  flex-wrap: wrap;
+  border-top: 1px solid var(--ef-edge, var(--primary-low));
+  padding-top: var(--space-3, 0.75rem);
+  min-width: 0;
+}
+
+/* 去掉母主题在移动端叠的白色渐变遮罩 */
+td.hc-topic-card .hc-topic-card__footer::after {
+  display: none;
+}
+
+td.hc-topic-card .hc-topic-card__category-tags {
+  min-width: 0;
+  max-width: 100%;
+  gap: var(--space-2, 0.5rem);
+  flex-wrap: wrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+td.hc-topic-card .hc-topic-card__category .badge-category__wrapper {
+  border-radius: 0 !important;
+  border: 1px solid var(--ef-edge, var(--primary-low));
+  background: transparent;
+  padding: 2px var(--space-2, 0.5rem) !important;
+  font-family: var(--ef-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+td.hc-topic-card .hc-topic-card__tags {
+  gap: var(--space-1, 0.25rem);
+  min-width: 0;
+}
+
+td.hc-topic-card .hc-topic-card__tags .discourse-tag {
+  border-radius: 0;
+  border: 1px solid var(--ef-edge, var(--primary-low));
+  background: var(--ef-wash, transparent);
+  color: var(--ef-ink-muted, var(--primary-high));
+  font-family: var(--ef-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  padding: 2px var(--space-1, 0.25rem) 2px var(--space-2, 0.5rem);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+td.hc-topic-card .hc-topic-card__stats {
+  gap: var(--space-3, 0.75rem);
+  min-width: 0;
+  color: var(--ef-ink-muted, var(--primary-medium));
+}
+
+td.hc-topic-card .hc-topic-card__replies,
+td.hc-topic-card .hc-topic-card__likes,
+td.hc-topic-card .hc-topic-card__votes {
+  font-family: var(--ef-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: inherit;
+  white-space: nowrap;
+}
+
+/* 状态胶囊：直角 + 等宽字，颜色交给修饰类 */
+td.hc-topic-card .hc-topic-card__status {
+  border-radius: 0;
+  border: 1px solid var(--ef-edge-strong, var(--primary-low-mid));
+  background: transparent;
+  font-family: var(--ef-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px var(--space-2, 0.5rem);
+}
+
+/* 底部 ACCESS →：纯 CSS 箭头，不依赖未注册图标 */
+td.hc-topic-card .hc-topic-card__access {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2, 0.5rem);
+  /* 统计区已用 margin-left:auto 右推，这里紧跟其后 */
+  margin-left: 0;
+  flex-shrink: 0;
+  font-family: var(--ef-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ef-ink, var(--primary));
+  white-space: nowrap;
+}
+
+td.hc-topic-card .hc-topic-card__access-arrow {
+  position: relative;
+  display: inline-block;
+  width: 16px;
+  height: 1px;
+  background: currentColor;
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+td.hc-topic-card .hc-topic-card__access-arrow::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 5px;
+  height: 5px;
+  border-top: 1px solid currentColor;
+  border-right: 1px solid currentColor;
+  transform: translateY(-50%) rotate(45deg);
+}
+
+/* ==========================================================================
+   焦点可见：环不被裁切
+   ========================================================================== */
+
+td.hc-topic-card a:focus-visible,
+td.hc-topic-card button:focus-visible,
+td.hc-topic-card input:focus-visible {
+  outline: 2px solid var(--ef-ink, var(--primary));
+  outline-offset: 2px;
+  border-radius: 0;
+}
+
+/* ==========================================================================
+   低信息卡：直角 + 黑黄反馈（只动外观，不动栅格）
+   ========================================================================== */
+
+.topic-list.--d-topic-cards .topic-list-item:not(.--high-context) {
+  position: relative;
+  border-radius: 0 !important;
+  background: var(--ef-surface, var(--secondary));
+  transition:
+    background-color 0.25s ease,
+    border-color 0.25s ease,
+    color 0.25s ease;
+
+  /* 左侧信号竖条：绝对定位，不参与 grid 排布 */
+  &::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 3px;
+    background: var(--ef-ink, var(--primary));
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+  }
+
+  &:focus-within {
+    @include ef-low-signal-state;
+  }
+}
+
+@media (hover: hover) {
+  .topic-list.--d-topic-cards .topic-list-item:not(.--high-context):hover {
+    @include ef-low-signal-state;
+  }
+}
+
+/* ==========================================================================
+   窄屏：320px 无横向滚动
+   ========================================================================== */
+
+@media (max-width: 767px) {
+  .topic-list .topic-list-item.--high-context {
+    box-shadow: none;
+    border-left: 0;
+    border-right: 0;
+  }
+
+  td.hc-topic-card > .ef-card-body {
+    gap: var(--space-2, 0.5rem);
+    padding: var(--space-3, 0.75rem);
+  }
+
+  .topic-list-item.--high-context td.hc-topic-card .topic-excerpt {
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  td.hc-topic-card .hc-topic-card__title {
+    font-size: 24px;
+  }
+
+  td.hc-topic-card .hc-topic-card__category-tags,
+  td.hc-topic-card .hc-topic-card__stats {
+    padding-inline: 0;
+  }
+
+  /* ACCESS 独占一行右对齐，避免和统计挤在一起 */
+  td.hc-topic-card .hc-topic-card__access {
+    flex: 1 1 100%;
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 359px) {
+  td.hc-topic-card > .ef-card-body {
+    padding: var(--space-3, 0.75rem) var(--space-2, 0.5rem);
+  }
+
+  td.hc-topic-card .hc-topic-card__op-name {
+    max-width: 40vw;
+  }
+}
+
+/* ==========================================================================
+   降低动效：立即到终态
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .topic-list .topic-list-item.--high-context,
+  td.hc-topic-card::before,
+  td.hc-topic-card::after,
+  td.hc-topic-card > .ef-card-body::before,
+  td.hc-topic-card > .ef-card-body::after,
+  td.hc-topic-card .hc-topic-card__cover-img,
+  td.hc-topic-card > .hc-topic-card__cover::after,
+  td.hc-topic-card .hc-topic-card__access-arrow,
+  .topic-list.--d-topic-cards .topic-list-item:not(.--high-context),
+  .topic-list.--d-topic-cards .topic-list-item:not(.--high-context)::before {
+    transition: none !important;
+  }
+}

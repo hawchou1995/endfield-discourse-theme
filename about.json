@@ -2,7 +2,7 @@
   "name": "Endfield Frontier Archive",
   "component": false,
   "authors": "Endfield Frontier Archive contributors (Horizon baseline by the Discourse design team)",
-  "theme_version": "1.0.0",
+  "theme_version": "1.1.0",
   "minimum_discourse_version": "2026.11.0",
   "modifiers": {
     "svg_icons": [
@@ -25,24 +25,24 @@
   },
   "color_schemes": {
     "Endfield Archive": {
-      "primary": "1B1B18",
-      "secondary": "ffffff",
-      "tertiary": "1F4F4A",
-      "tertiary-med-or-tertiary": "1F4F4A",
-      "selected": "D8E4DF",
-      "header_background": "F5F5F0",
-      "header_primary": "1B1B18",
-      "hover": "E3EAE5"
+      "primary": "18181B",
+      "secondary": "FFFFFF",
+      "tertiary": "3F3F46",
+      "tertiary-med-or-tertiary": "3F3F46",
+      "selected": "E4E4E7",
+      "header_background": "FAFAFA",
+      "header_primary": "18181B",
+      "hover": "F4F4F5"
     },
     "Endfield Archive Dark": {
-      "primary": "F1F2EC",
-      "secondary": "17181A",
-      "tertiary": "66C7B4",
-      "tertiary-med-or-tertiary": "66C7B4",
-      "selected": "25322E",
-      "header_background": "101112",
-      "header_primary": "F1F2EC",
-      "hover": "1E2624"
+      "primary": "F4F4F5",
+      "secondary": "18181B",
+      "tertiary": "A1A1AA",
+      "tertiary-med-or-tertiary": "A1A1AA",
+      "selected": "3F3F46",
+      "header_background": "09090B",
+      "header_primary": "F4F4F5",
+      "hover": "27272A"
     },
     "Horizon": {
       "primary": "1A1A1A",

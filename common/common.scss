@@ -23,11 +23,11 @@
 @import "high-context-cards";
 @import "variables";
 
-// 终末地档案站自有视觉层，放在最后，只覆盖表面与首页入口
+// 终末地档案站自有视觉层，放在最后。
+// 顺序即层叠：tokens 声明令牌，navigation 处理桌面侧栏图标轨，
+// surfaces 与 archive 负责表面和首页主视觉，cards 是话题卡的最后一道覆盖。
 @import "endfield-tokens";
+@import "endfield-navigation";
 @import "endfield-surfaces";
 @import "endfield-archive";
-
-:root {
-  --d-nav-pill-border-radius: 0;
-}
+@import "endfield-cards";

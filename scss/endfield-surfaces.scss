@@ -1,14 +1,136 @@
 // 塔卫二前线档案站 · 表面风格
-// 只调整表面、边框、排版与状态提示；不改阅读顺序、编辑器控件、导航路径和核心交互。
-// 上游 Horizon 的布局、卡片与侧栏结构保持原样。
+// 对齐原版 Endspace 的黑白 + 酸黄：直角、细结构线、等宽小字、居中窄栏内容。
+// 只改表面与状态，不改阅读顺序、编辑器控件、导航路径与核心交互。
 
 body {
   font-family: var(--ef-sans);
 }
 
-// 站点头部：用一道细线把外壳与内容面分开，不用阴影或渐变
+// ---- 顶栏 ----------------------------------------------------------------
+// 页头读的是 :root 的 --d-sidebar-width，侧栏改成图标轨不会影响这里的留白。
 .d-header {
   border-block-end: var(--ef-rule) solid var(--ef-edge-strong);
+  background: var(--secondary);
+
+  .title,
+  .header-title a {
+    font-weight: 800;
+    letter-spacing: -0.01em;
+  }
+
+  // 图标动作：悬停直接翻成墨块，与原版侧栏的选中语法一致
+  .icon:hover,
+  .btn-flat:hover {
+    background: var(--ef-ink);
+    color: var(--ef-surface);
+    border-radius: 0;
+  }
+
+  .d-icon {
+    transition: color 120ms ease-out;
+  }
+}
+
+// 头部搜索：方框 + 聚焦时底部一道酸黄
+#search-term,
+.search-menu .search-input,
+.search-menu-container .search-input {
+  border-radius: 0;
+  background: var(--ef-surface);
+  border: var(--ef-rule) solid var(--ef-edge-strong);
+
+  &:focus,
+  &:focus-within {
+    border-color: var(--ef-ink);
+    box-shadow: inset 0 -2px 0 var(--ef-signal);
+  }
+}
+
+// ---- 原版 ef-btn：矩形指示器 → 悬停收成三角 ------------------------------
+// 参考 reference/style.js:1034-1087：正常态是一根 4×18 的酸黄矩形，
+// 悬停时收成 12×12 的三角，文字提亮，块体本身翻成墨色。
+// 只作用于带文字的按钮：图标按钮（.btn-icon）不加指示器、不改内边距，
+// 否则 .btn-primary::before 会把纯图标按钮撑宽。
+.btn-primary:not(.btn-icon) {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 1rem 0.5rem 0.75rem;
+  border: var(--ef-rule) solid transparent;
+  border-radius: 0;
+  background: var(--ef-ink);
+  color: var(--ef-surface);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  transition: background-color 140ms ease-out, border-color 140ms ease-out,
+    transform 140ms var(--ef-rail-ease);
+
+  &::before {
+    content: "";
+    flex: 0 0 auto;
+    inline-size: 4px;
+    block-size: 18px;
+    background: var(--ef-signal);
+    // 矩形 → 三角，只动这三个属性，不用第二套元素
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+    transition: inline-size 180ms var(--ef-rail-ease),
+      block-size 180ms var(--ef-rail-ease),
+      clip-path 180ms var(--ef-rail-ease);
+  }
+
+  &:hover,
+  &:focus-visible {
+    background: var(--ef-ink);
+    border-color: var(--ef-ink);
+    transform: translateY(-1px);
+
+    &::before {
+      inline-size: 12px;
+      block-size: 12px;
+      clip-path: polygon(0 0, 100% 50%, 0 100%);
+    }
+  }
+
+  &:active {
+    transform: translateY(0);
+  }
+}
+
+// 次级按钮与输入：同样直角，靠边框而不是色块表达层级
+.btn-default,
+.btn-flat,
+.btn:not(.btn-primary):not(.btn-danger):not(.btn-icon) {
+  border-radius: 0;
+}
+
+// ---- 导航 pills ---------------------------------------------------------
+.nav-pills {
+  border-block-end: var(--ef-rule) solid var(--ef-edge);
+
+  > li > a {
+    border-radius: 0;
+    transition: background-color 120ms ease-out, color 120ms ease-out;
+  }
+
+  // 当前分组：墨块 + 底部酸黄，比原来的一根细线更明确
+  > li > a.active,
+  > li.active > a {
+    background: var(--ef-ink);
+    color: var(--ef-surface);
+    box-shadow: inset 0 -3px 0 var(--ef-signal);
+  }
+}
+
+// ---- 列表：居中约 56rem --------------------------------------------------
+// 原版 Endspace 的列表是窄栏居中的；这里只在大屏生效，小屏保持满宽。
+@media screen and (min-width: 1024px) {
+  .topic-list-container,
+  .category-list,
+  .discovery-list-container {
+    max-inline-size: 56rem;
+    margin-inline: auto;
+  }
 }
 
 // 话题列表与话题卡：只加分隔线，不加纹理、底色块或缩进
@@ -17,9 +139,6 @@ body {
   border-block-end: var(--ef-rule) solid var(--ef-edge);
 }
 
-.topic-list .topic-list-body .topic-list-item:last-child {
-  border-block-end: 0;
-}
 
 // 长中文标题与超长链接不得撑出横向滚动
 .topic-list .topic-list-item .topic-title,
@@ -46,16 +165,42 @@ body {
   color: var(--ef-ink-muted);
 }
 
-// 当前导航项：保住核心的文字与字重状态，酸黄只作一根短线；
-// 深色描边加在黄线外侧，浅色配置下也不至于只剩一根浅黄线。
-.nav-pills > li > a.active,
-.nav-pills > li.active > a {
-  box-shadow:
-    inset 0 -4px 0 var(--ef-signal),
-    inset 0 -6px 0 var(--ef-signal-ink);
+// ---- 话题页 -------------------------------------------------------------
+// 标题重黑，正文行距放宽，帖子之间用结构线分隔
+#topic-title h1,
+.topic-title {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
 }
 
-// 分类与区段标题：一层极浅的青色底，作为区段签而不是大面积装饰
+.topic-post .topic-body {
+  border-block-start: var(--ef-rule) solid var(--ef-edge);
+}
+
+.topic-post .topic-body .cooked {
+  line-height: 1.72;
+}
+
+// 话题地图 / 统计条：方框、等宽数字
+.topic-map,
+.topic-map__contents,
+#topic-footer-buttons .btn {
+  border-radius: 0;
+}
+
+.topic-map {
+  border: var(--ef-rule) solid var(--ef-edge);
+  background: var(--ef-wash);
+
+  .topic-map__num,
+  .topic-map__stat-num {
+    font-family: var(--ef-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+// 分类与区段标题：一层极浅的中性底，作为区段签而不是大面积装饰
 .category-list .category-list-header,
 .category-list tbody .category-list-item {
   border-block-end: var(--ef-rule) solid var(--ef-edge);
@@ -65,18 +210,22 @@ body {
   background: var(--ef-wash);
 }
 
-// 侧栏当前项：延续核心的选中样式，只加左侧短标记。
-// 深色描边负责浅色配色，酸黄负责深色配色，两种配色下都能看见。
-.sidebar-section-link-wrapper .sidebar-section-link.active {
-  box-shadow:
-    inset 2px 0 0 var(--ef-signal-ink),
-    inset 4px 0 0 var(--ef-signal);
-}
-
 // 小屏：不引入新的固定宽度，保证 320px 下没有横向滚动
 @media screen and (max-width: 390px) {
   .topic-list .topic-list-item .topic-meta-data,
   .topic-card .topic-card__meta {
     letter-spacing: 0;
+  }
+
+  .btn-primary:not(.btn-icon) {
+    padding-inline: 0.75rem 0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-primary,
+  .btn-primary::before {
+    transition: none !important;
+    transform: none !important;
   }
 }

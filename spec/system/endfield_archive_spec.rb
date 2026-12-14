@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# 「塔卫二前线档案站」首页入口与基础交互的回归用例。
+# 「塔卫二前线档案站」首页入口与 Endspace 话题卡片的回归用例。
 #
 # 依据 discourse v2026.11.0（d452f325649fb2daae49cdc103180b10a3bd0f14）源码：
 # - spec/support/helpers.rb 的 upload_theme(set_theme_as_default: true) 内部调用
@@ -14,6 +14,7 @@
 # - spec/support/system/driver.rb:60 把示例元数据 color_scheme 传给 Playwright；
 #   app/helpers/application_helper.rb:1139 在未强制配色时以 (prefers-color-scheme: dark)
 #   选中暗色样式表，:1269-1277 输出 link.light-scheme / link.dark-scheme 与 data-scheme-id。
+#   本文件在用例内用 pw_page.emulate_media(colorScheme:) 切换。
 # - config/site_settings.yml:4323 enable_welcome_banner 默认 true，
 #   welcome_banner_page_visibility 默认 top_menu_pages，top_menu 默认含 latest，
 #   因此核心欢迎横幅（frontend/.../welcome-banner.gjs:341 的 .welcome-banner）默认就占住
@@ -21,6 +22,15 @@
 #   enable_welcome_banner 同时是 themeable 设置（config/site_settings.yml:4326），
 #   lib/site_setting_extension.rb:753 不允许直接赋值 SiteSetting，本文件用下面的
 #   set_welcome_banner 走 Themes::ThemeSiteSettingManager 写入。
+# - 高信息卡片：模板 javascripts/discourse/components/card/high-context-topic-card.gjs 渲染
+#   .topic-list-item.--high-context > td.hc-topic-card，正文包在 .ef-card-body 里，标题仍是
+#   原生 .hc-topic-card__title.raw-topic-link；封面读 @topic.image_url，该字段来自
+#   app/serializers/listable_topic_serializer.rb 的 attributes :image_url
+#   （Topic#image_url(enqueue_if_missing:)），没有配图的话题不会带上它。
+# - spec/fabricators/upload_fabricator.rb 的 :image_upload 工厂用 `magick` 生成真实位图并
+#   写入本地 store（核心自己的系统用例同样依赖它），带图封面用例要求测试机装有 ImageMagick。
+# - 悬停与焦点断言走 Playwright 真实输入事件（locator.hover / locator.focus），动画结束用
+#   page.wait_for_function 等到终态，不用 sleep 猜时间。
 #
 # 登录用户直接 /new-topic 发帖已由 spec/system/core_features_spec.rb 的
 # "creates a new topic" 覆盖，本文件只做互补断言。
@@ -30,6 +40,14 @@ RSpec.describe "Endfield Frontier Archive theme" do
 
   fab!(:category) { Fabricate(:category, name: "勘测记录") }
   fab!(:topic) { Fabricate(:topic_with_op, category: category, title: "塔卫二勘测日志：四号站外环结构复核与第三批补给清单") }
+  # 首屏需要多条真实话题：卡片高度、中文长标题换行与封面留白都要用真数据才测得出来。
+  fab!(:storm_log) do
+    Fabricate(:topic_with_op, category: category, title: "外环磁暴窗口期：三号中继站临时断电与恢复记录")
+  end
+  fab!(:supply_log) { Fabricate(:topic_with_op, category: category, title: "北岸升降机导轨磨损测量报告（第二次复测）") }
+  fab!(:humidity_log) do
+    Fabricate(:topic_with_op, category: category, title: "档案库恒湿机组更换滤芯后的连续七十二小时记录")
+  end
 
   before do
     SiteSetting.default_locale = "zh_CN"
@@ -70,6 +88,150 @@ RSpec.describe "Endfield Frontier Archive theme" do
 
       expect(topic_page).to have_topic_title(topic.title)
       expect(page).to have_no_css(".endfield-archive-banner")
+    end
+
+    describe "Endspace topic cards" do
+      before do
+        # 卡片布局由主题设置决定；显式打开，避免默认值变化让断言语义漂移。
+        theme.update_setting(:topic_card_high_context, true)
+        theme.save!
+      end
+
+      it "keeps the card shell square with a 6px top rule that only shows when hot" do
+        visit "/"
+
+        expect(page).to have_css(
+          ".topic-list-item.--high-context td.hc-topic-card .ef-card-body",
+          visible: :all,
+        )
+        expect(page).to have_css(
+          ".ef-card-body .hc-topic-card__title.raw-topic-link",
+          visible: true,
+        )
+
+        shell = card_shell_metrics
+        # 直角：卡片外壳和正文单元格都不留圆角，与 Endspace 的工业方框一致。
+        expect(shell["itemRadius"]).to eq("0px")
+        expect(shell["cardRadius"]).to eq("0px")
+
+        # 6px 黑顶边静息隐形，hot 态显形；尺寸与底色本身就是契约。
+        rule = pseudo_style(card_body_selector, "::after")
+        expect(rule["content"]).not_to eq("none")
+        expect(rule["height"]).to eq("6px")
+        expect(rule["opacity"]).to eq("0")
+
+        # 四条真实中文标题都在首屏列表里，长标题不撑出横向滚动。
+        expect(shell["titles"]).to include(
+          topic.title,
+          storm_log.title,
+          supply_log.title,
+          humidity_log.title,
+        )
+        expect(shell["scrollWidth"]).to be <= shell["clientWidth"]
+
+        capture_if_requested("home", width: 1440, height: 900)
+      end
+
+      it "does not reserve a cover box for a topic without an image" do
+        visit "/"
+        expect(page).to have_css(card_body_selector, visible: :all)
+
+        shell = card_shell_metrics
+        # 这批测试数据都是纯文字话题：没有配图就不该出现空封面块占位。
+        expect(shell["coverCount"]).to eq(0)
+        # 通用不变量：无论有没有图，都不能出现"有封面框却没有图"或"高度为 0"的封面。
+        expect(shell["emptyCovers"]).to eq(0)
+        expect(shell["cardCount"]).to be >= 4
+      end
+
+      it "reveals the acid-yellow sash on hover and on native title focus, then retracts" do
+        visit "/"
+        expect(page).to have_css(card_body_selector, visible: :all)
+
+        at_rest = pseudo_style(card_body_selector, "::before")
+        expect(scale_x(at_rest["transform"])).to be_within(0.01).of(0)
+        expect(at_rest["backgroundColor"]).to include("251, 251, 69")
+        expect(pseudo_style(card_cell_selector, "::before")["opacity"]).to eq("0")
+
+        # 真实鼠标悬停：黄底扫入后停在全宽。
+        hover_first_card
+        wait_for_sash_scale(1)
+        expect(scale_x(pseudo_style(card_body_selector, "::before")["transform"])).to be_within(
+          0.01,
+        ).of(1)
+        expect(pseudo_style(card_cell_selector, "::before")["opacity"]).to eq("1")
+        expect(pseudo_style(card_body_selector, "::after")["opacity"]).to eq("1")
+
+        capture_if_requested(
+          "home-hover",
+          width: 1440,
+          height: 900,
+          hover: card_body_selector,
+          settle_card: 1,
+        )
+
+        # 鼠标移出列表，扫入层退回 0，证明这条断言来自真实指针位置而不是类名。
+        park_mouse
+        wait_for_sash_scale(0)
+        expect(scale_x(pseudo_style(card_body_selector, "::before")["transform"])).to be_within(
+          0.01,
+        ).of(0)
+        expect(pseudo_style(card_body_selector, "::after")["opacity"]).to eq("0")
+
+        # 原生标题链接拿到焦点时同样给出反馈，且不依赖指针。
+        focus_first_card_title
+        wait_for_sash_scale(1)
+        active = active_element_state
+        expect(active["tag"]).to eq("A")
+        expect(active["insideCard"]).to be(true)
+        expect(scale_x(pseudo_style(card_body_selector, "::before")["transform"])).to be_within(
+          0.01,
+        ).of(1)
+        expect(pseudo_style(card_cell_selector, "::before")["opacity"]).to eq("1")
+        expect(pseudo_style(card_body_selector, "::after")["opacity"]).to eq("1")
+
+        # 收尾：焦点移走后反馈必须完全退干净，不给下一个用例留残留状态。
+        blur_active_element
+        wait_for_sash_scale(0)
+        expect(scale_x(pseudo_style(card_body_selector, "::before")["transform"])).to be_within(
+          0.01,
+        ).of(0)
+        expect(pseudo_style(card_cell_selector, "::before")["opacity"]).to eq("0")
+        expect(pseudo_style(card_body_selector, "::after")["opacity"]).to eq("0")
+        expect(active_element_state["insideCard"]).to be(false)
+      end
+
+      context "when a topic carries a cover image" do
+        fab!(:cover_upload) { Fabricate(:image_upload) }
+        fab!(:illustrated_topic) do
+          created = Fabricate(:topic_with_op, category: category, title: "旧城剖面图归档：外墙夹层与通风井实测")
+          # Topic#image_url 是 getter（topic.rb 里读 image_upload），不是可写字段；
+          # 这里挂真实上传，让核心自己算出 image_url 并下发，形态与生产一致。
+          created.update!(image_upload: cover_upload)
+          created
+        end
+
+        it "renders the native topic image as a 16:9 cover" do
+          visit "/"
+
+          expect(page).to have_css(
+            ".topic-list-item.--high-context .hc-topic-card__cover",
+            visible: :all,
+          )
+          wait_for_cover_image
+
+          cover = cover_metrics
+          expect(cover["coverCount"]).to be_positive
+          # 不比对文件名：核心可能改写或优化地址，只要求是站点真实地址且位图真的解码了。
+          expect(cover["src"]).to match(%r{\Ahttps?://})
+          expect(cover["naturalWidth"]).to be_positive
+          expect(cover["naturalHeight"]).to be_positive
+          expect(cover["display"]).not_to eq("none")
+          expect(cover["ratio"]).to be_within(0.05).of(16.0 / 9.0)
+
+          capture_if_requested("cover", width: 1440, height: 900)
+        end
+      end
     end
   end
 
@@ -117,6 +279,47 @@ RSpec.describe "Endfield Frontier Archive theme" do
         expect(focus["covered"]).to be(false)
       end
     end
+
+    describe "Endspace topic cards" do
+      before do
+        theme.update_setting(:topic_card_high_context, true)
+        theme.save!
+      end
+
+      it "keeps the card square with a visible top rule at 390x844" do
+        resize_window(width: 390, height: 844) do
+          visit "/"
+
+          expect(page).to have_css(
+            ".topic-list-item.--high-context td.hc-topic-card",
+            visible: :all,
+          )
+
+          shell = card_shell_metrics
+          expect(shell["itemRadius"]).to eq("0px")
+          expect(shell["cardRadius"]).to eq("0px")
+          expect(pseudo_style(card_body_selector, "::after")["height"]).to eq("6px")
+          # 长中文标题在小屏也不许撑出横向滚动。
+          expect(shell["scrollWidth"]).to be <= shell["clientWidth"]
+        end
+      end
+    end
+
+    describe "with the core welcome banner enabled" do
+      before { set_welcome_banner(true) }
+
+      it "leaves the mobile entry to the core welcome banner only" do
+        resize_window(width: 390, height: 844) do
+          visit "/"
+
+          expect(page).to have_css(".welcome-banner", visible: true)
+          expect(page).to have_no_css(".endfield-archive-banner")
+          expect(page).to have_css(".topic-list-item", visible: :all)
+
+          capture_if_requested("mobile-core", width: 390, height: 844)
+        end
+      end
+    end
   end
 
   describe "for a signed-in member" do
@@ -134,6 +337,43 @@ RSpec.describe "Endfield Frontier Archive theme" do
       expect(page).to have_css("#sidebar-section-content-categories", visible: :all)
       expect(page).to have_css(".topic-list-item", visible: :all)
     end
+
+    it "expands the sidebar on hover without squeezing the topic column" do
+      theme.update_setting(:topic_card_high_context, true)
+      theme.save!
+
+      resize_window(width: 1440, height: 900) do
+        visit "/"
+
+        expect(page).to have_css(sidebar_selector, visible: true)
+        expect(page).to have_css(".topic-list-item.--high-context", visible: :all)
+
+        collapsed = layout_metrics
+        expect(collapsed["sidebar"]).to be_present
+        expect(collapsed["sidebar"]["width"]).to be_positive
+        expect(collapsed["visibleSidebarLinks"]).to be_positive
+        expect(collapsed["list"]["width"]).to be_positive
+
+        hover_sidebar_link
+        wait_for_sidebar_expanded(collapsed["sidebar"]["width"])
+
+        expanded = layout_metrics
+        # 侧栏真的展开了：宽度至少比收起态多 90px。
+        expect(expanded["sidebar"]["width"]).to be >= collapsed["sidebar"]["width"] + 90
+        # 展开只覆盖在内容之上，不许把中栏挤动一像素。
+        expect(expanded["list"]["left"]).to eq(collapsed["list"]["left"])
+        expect(expanded["list"]["width"]).to eq(collapsed["list"]["width"])
+        expect(expanded["wrapper"]["left"]).to eq(collapsed["wrapper"]["left"])
+        expect(expanded["scrollWidth"]).to be <= expanded["clientWidth"]
+
+        capture_if_requested(
+          "sidebar-expanded",
+          width: 1440,
+          height: 900,
+          hover: sidebar_link_selector,
+        )
+      end
+    end
   end
 
   it "leaves the homepage entry to the core welcome banner when it is enabled" do
@@ -143,6 +383,8 @@ RSpec.describe "Endfield Frontier Archive theme" do
 
     expect(page).to have_css(".welcome-banner", visible: true)
     expect(page).to have_no_css(".endfield-archive-banner")
+
+    capture_if_requested("home-core", width: 1440, height: 900)
   end
 
   it "hides the archive banner when the endfield_archive_banner setting is off" do
@@ -217,6 +459,232 @@ RSpec.describe "Endfield Frontier Archive theme" do
         light["backgroundRgb"].zip(dark["backgroundRgb"]).map { |a, b| (a - b).abs }.max
       expect(channel_delta).to be >= 0x40
     end
+  end
+
+  # —— Endspace 卡片的选择器与实测工具 ——
+
+  def card_cell_selector
+    ".topic-list-item.--high-context td.hc-topic-card"
+  end
+
+  def card_body_selector
+    "#{card_cell_selector} > .ef-card-body"
+  end
+
+  def card_title_selector
+    "#{card_cell_selector} .hc-topic-card__title a, #{card_cell_selector} a.hc-topic-card__title"
+  end
+
+  # 真实鼠标悬停：Playwright 会把元素滚进视口并派发真正的指针事件，
+  # 因此断言的是 :hover 生效后的计算样式，而不是被脚本改过的类名。
+  def hover_first_card
+    page.driver.with_playwright_page { |pw_page| pw_page.locator(card_body_selector).first.hover }
+  end
+  def sidebar_selector
+    "#main-outlet-wrapper .sidebar-wrapper"
+  end
+
+  def sidebar_link_selector
+    "#{sidebar_selector} .sidebar-section-link"
+  end
+
+  # 侧栏的真实可见链接：收起态只露图标、展开态才带文字，两种状态都算"看得见"。
+  def hover_sidebar_link
+    page.driver.with_playwright_page do |pw_page|
+      pw_page.locator(sidebar_link_selector).first.hover
+    end
+  end
+
+  # 展开本身是过渡：等宽度真的比收起态宽出至少 90px，不 sleep 猜时间。
+  def wait_for_sidebar_expanded(collapsed_width, timeout: 5_000)
+    page.driver.with_playwright_page do |pw_page|
+      pw_page.wait_for_function(<<~JS, timeout: timeout)
+        () => {
+          const sidebar = document.querySelector(#{sidebar_selector.to_json});
+          if (!sidebar) return false;
+          return sidebar.getBoundingClientRect().width >= #{collapsed_width.to_i + 90};
+        }
+      JS
+    end
+  end
+
+  # 原生焦点：locator.focus 触发浏览器自身的 focus 事件，走 :focus-within 分支。
+  def focus_first_card_title
+    page.driver.with_playwright_page { |pw_page| pw_page.locator(card_title_selector).first.focus }
+  end
+
+  # 把指针挪出列表，避免上一个用例或截图流程的悬停残留污染画面。
+  def park_mouse
+    page.driver.with_playwright_page { |pw_page| pw_page.mouse.move(0, 0) }
+  end
+
+  def blur_active_element
+    page.driver.with_playwright_page do |pw_page|
+      pw_page.evaluate("document.activeElement && document.activeElement.blur()")
+    end
+  end
+
+  # 黄底扫入与 6px 黑顶边都是 300ms 过渡：用 Playwright 的 wait_for_function 等到两者
+  # 都落到终态（黄层 scaleX 到位、顶边 opacity 到位），不写 sleep 猜时间。
+  def wait_for_sash_scale(scale, timeout: 5_000, pw_page: nil)
+    if pw_page
+      wait_for_sash_scale_on(pw_page, scale, timeout: timeout)
+    else
+      page.driver.with_playwright_page { |pw| wait_for_sash_scale_on(pw, scale, timeout: timeout) }
+    end
+  end
+
+  def wait_for_sash_scale_on(pw_page, scale, timeout: 5_000)
+    pw_page.wait_for_function(<<~JS, timeout: timeout)
+      () => {
+        const body = document.querySelector(#{card_body_selector.to_json});
+        if (!body) return true;
+        const target = #{scale.to_f};
+        const sash = getComputedStyle(body, "::before").transform;
+        if (sash && sash !== "none") {
+          const current = parseFloat(sash.slice(sash.indexOf("(") + 1).split(",")[0]);
+          if (Math.abs(current - target) >= 0.01) return false;
+        }
+        const bar = parseFloat(getComputedStyle(body, "::after").opacity);
+        const expected = target > 0.5 ? 1 : 0;
+        return Math.abs(bar - expected) < 0.01;
+      }
+    JS
+  end
+
+  # 一次取回卡片外壳的盒子、圆角与封面情况。
+  def card_shell_metrics
+    page.evaluate_script(<<~JS)
+      (() => {
+        const item = document.querySelector(".topic-list-item.--high-context");
+        const cell = document.querySelector(#{card_cell_selector.to_json});
+        const radius = (element) =>
+          element ? getComputedStyle(element).borderTopLeftRadius : null;
+        const covers = Array.from(document.querySelectorAll(".hc-topic-card__cover"));
+        const emptyCovers = covers.filter(
+          (cover) => !cover.querySelector("img") || cover.getBoundingClientRect().height < 1,
+        ).length;
+        const root = document.documentElement;
+        return {
+          itemRadius: radius(item),
+          cardRadius: radius(cell),
+          cardCount: document.querySelectorAll(".topic-list-item.--high-context").length,
+          coverCount: covers.length,
+          emptyCovers: emptyCovers,
+          titles: Array.from(document.querySelectorAll(".hc-topic-card__title")).map((element) =>
+            element.textContent.trim(),
+          ),
+          scrollWidth: root.scrollWidth,
+          clientWidth: root.clientWidth,
+        };
+      })()
+    JS
+  end
+  # 封面盒子：是否真有图、是否被 onerror 隐藏、宽高比与真实像素。
+  def cover_metrics
+    page.evaluate_script(<<~JS)
+      (() => {
+        const covers = Array.from(document.querySelectorAll(".hc-topic-card__cover"));
+        const cover = covers[0] || null;
+        const image = cover ? cover.querySelector("img") : null;
+        const box = cover ? cover.getBoundingClientRect() : null;
+        return {
+          coverCount: covers.length,
+          src: image ? image.currentSrc || image.getAttribute("src") : null,
+          naturalWidth: image ? image.naturalWidth : 0,
+          naturalHeight: image ? image.naturalHeight : 0,
+          broken: cover ? cover.classList.contains("--broken") : null,
+          display: cover ? getComputedStyle(cover).display : null,
+          ratio: box && box.height > 0 ? box.width / box.height : 0,
+        };
+      })()
+    JS
+  end
+
+  # 等封面位图真的解码完成，代替对加载时间的猜测。
+  def wait_for_cover_image
+    page.driver.with_playwright_page { |pw_page| pw_page.wait_for_function(<<~JS, timeout: 10_000) }
+        () => {
+          const image = document.querySelector(".hc-topic-card__cover-img");
+          return Boolean(image && image.complete && image.naturalWidth > 0);
+        }
+      JS
+  end
+
+  def active_element_state
+    page.evaluate_script(<<~JS)
+      (() => {
+        const element = document.activeElement;
+        const cell = document.querySelector(#{card_cell_selector.to_json});
+        return {
+          tag: element ? element.tagName : null,
+          insideCard: Boolean(element && cell && element !== cell && cell.contains(element)),
+        };
+      })()
+    JS
+  end
+
+  # 侧栏与中栏的盒子：悬停前后各取一次，比较侧栏是否真的展开、中栏是否被挤动。
+  def layout_metrics
+    page.evaluate_script(<<~JS)
+      (() => {
+        const rect = (element) => {
+          if (!element) return null;
+          const box = element.getBoundingClientRect();
+          return {
+            width: Math.round(box.width),
+            left: Math.round(box.left),
+            height: Math.round(box.height),
+          };
+        };
+        const sidebar = document.querySelector(#{sidebar_selector.to_json});
+        const links = sidebar ? Array.from(sidebar.querySelectorAll(".sidebar-section-link")) : [];
+        const visibleLinks = links.filter((link) => {
+          const box = link.getBoundingClientRect();
+          return box.width > 0 && box.height > 0;
+        }).length;
+        const root = document.documentElement;
+        return {
+          sidebar: rect(sidebar),
+          list: rect(document.querySelector(".topic-list")),
+          wrapper: rect(document.querySelector("#main-outlet-wrapper")),
+          visibleSidebarLinks: visibleLinks,
+          scrollWidth: root.scrollWidth,
+          clientWidth: root.clientWidth,
+        };
+      })()
+    JS
+  end
+
+  # 某个元素上的伪元素计算样式。颜色/尺寸一律读浏览器算出来的值，Ruby 端不做解析。
+  def pseudo_style(selector, pseudo)
+    page.evaluate_script(<<~JS)
+      (() => {
+        const element = document.querySelector(#{selector.to_json});
+        if (!element) return null;
+        const style = getComputedStyle(element, #{pseudo.to_json});
+        return {
+          content: style.content,
+          width: style.width,
+          height: style.height,
+          opacity: style.opacity,
+          transform: style.transform,
+          backgroundColor: style.backgroundColor,
+        };
+      })()
+    JS
+  end
+
+  # transform 可能是 none / matrix(a, b, c, d, e, f) / matrix3d(...)，取横向缩放分量。
+  def scale_x(transform)
+    value = transform.to_s
+    return 1.0 if value.empty? || value == "none"
+
+    start = value.index("(")
+    finish = value.rindex(")")
+    return 1.0 if start.nil? || finish.nil?
+
+    value[(start + 1)...finish].split(",").first.to_f
   end
 
   # 见文件头：enable_welcome_banner 是 themeable 设置，直接写 SiteSetting 会抛
@@ -400,7 +868,11 @@ RSpec.describe "Endfield Frontier Archive theme" do
   # 输出 tmp/theme-screenshots/raw/{device}-endfield-frontier-archive-{mode}-{label}.png，
   # 目录与命名沿用核心 spec/support/theme_screenshot_marker.rb 的约定，但保留精确的
   # 1440x900 / 390x844 视口（marker 会把高度固定为 1200，尺寸不合验收要求）。
-  def capture_if_requested(label, width:, height:)
+  #
+  # hover: 传入选择器时先用 Playwright 真悬停；settle_card 传 1 时再等黄底扫入与黑顶边
+  #   落到热态终态（卡片镜头）。不传 hover 则把鼠标移出列表，避免残留悬停污染画面。
+  # 截图统一 animations: "disabled"，把入场与过渡动画快进到终态，不留中间帧。
+  def capture_if_requested(label, width:, height:, hover: nil, settle_card: nil)
     return unless ENV["ENDFIELD_CAPTURE"] == "1"
 
     output_dir = ENV["SCREENSHOTS_DIR"] || Rails.root.join("tmp/theme-screenshots").to_s
@@ -416,7 +888,15 @@ RSpec.describe "Endfield Frontier Archive theme" do
 
     page.driver.with_playwright_page do |pw_page|
       pw_page.set_viewport_size(width: width, height: height)
-      pw_page.screenshot(path: path)
+      if hover
+        pw_page.locator(hover).first.hover
+        wait_for_sash_scale(settle_card, pw_page: pw_page) if settle_card
+      else
+        pw_page.mouse.move(0, 0)
+        wait_for_sash_scale(0, pw_page: pw_page)
+      end
+      # 有限动画快进到终态：卡片热态与侧栏展开由此前的真悬停决定，不靠动画中间帧。
+      pw_page.screenshot(path: path, animations: "disabled")
     end
 
     puts "📸 #{path}"
