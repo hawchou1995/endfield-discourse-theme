@@ -539,7 +539,7 @@ RSpec.describe "Endfield Frontier Archive theme" do
         expect(rest["headerButton"]["width"]).to be_positive
         expect(rest["headerButton"]["height"]).to be_positive
         expect(rest["headerButton"]["text"]).to be_present
-        expect(%w[true false]).to include(rest["headerButton"]["expanded"])
+        expect(rest["headerButton"]["expanded"]).to match(/\A(?:true|false)\z/)
         expect(rest["headerButton"]["controls"]).to be_present
         expect(rest["headerButton"]["opacity"]).to be >= 0.9
         expect(rest["headerButton"]["textOpacity"]).to be >= 0.9
@@ -588,42 +588,43 @@ RSpec.describe "Endfield Frontier Archive theme" do
       end
     end
 
-    it "keeps the admin sidebar filter and the manual section toggle working" do
+    it "keeps the admin sidebar search and manual section toggle working" do
       resize_window(width: 1440, height: 900) do
         visit "/admin"
 
-        expect(page).to have_css(admin_search_input_selector, visible: true)
+        expect(page).to have_css(".sidebar-wrapper input.sidebar-search__input", visible: true)
         expect(page).to have_css(
           ".sidebar-wrapper .sidebar-section-link-content-text",
           visible: true,
         )
 
-        # 搜一个必然没有结果的词：链接必须被过滤掉，清空后回来。不依赖分组名称或固定条数。
-        find(admin_search_input_selector).set("zzz-不存在的后台入口")
-        wait_for_sidebar_link_count(&:zero?)
+        find(".sidebar-wrapper input.sidebar-search__input").click
+        expect(page).to have_css(".admin-search-modal .admin-search__input-field", visible: true)
+        search_input = find(".admin-search-modal .admin-search__input-field")
+        search_input.set("min_topic_title")
+        expect(page).to have_css(
+          ".admin-search-modal .admin-search__result[data-result-type='setting']",
+          visible: true,
+        )
+        search_input.send_keys(:escape)
+        expect(page).to have_no_css(".admin-search-modal", visible: true)
 
-        find(admin_search_input_selector).set("")
-        wait_for_sidebar_link_count(&:positive?)
-
-        # 手工折叠仍然生效：一级标题本身就是分组按钮 button.sidebar-section-header，
-        # 取第一条真实显示的那颗，读 aria-controls 与 aria-expanded；点完对同 controls 的按钮
-        # 断言展开值翻转，再点回去断言复原本值（不用 .sidebar-section--collapsed 这种不可靠状态类）。
+        # 手工折叠仍然生效：同一颗真实分组按钮的 aria-expanded 必须翻转再恢复。
         expect(page).to have_css(admin_header_button_selector, visible: true)
         toggler = first(admin_header_button_selector)
-        controls = toggler[:"aria-controls"]
-        expanded = toggler[:"aria-expanded"]
+        controls = toggler["aria-controls"]
+        expanded = toggler["aria-expanded"].to_s
 
         expect(controls).to be_present
-        expect(%w[true false]).to include(expanded)
+        expect(expanded).to match(/\A(?:true|false)\z/)
 
+        same_header = "#{admin_header_button_selector}[aria-controls='#{controls}']"
         flipped = expanded == "true" ? "false" : "true"
         toggler.click
-        wait_for_header_expanded(controls, flipped)
-        expect(header_expanded_values(controls)).to eq([flipped])
+        expect(page).to have_css("#{same_header}[aria-expanded='#{flipped}']", visible: true)
 
-        first(admin_header_button_selector).click
-        wait_for_header_expanded(controls, expanded)
-        expect(header_expanded_values(controls)).to eq([expanded])
+        find("#{same_header}[aria-expanded='#{flipped}']").click
+        expect(page).to have_css("#{same_header}[aria-expanded='#{expanded}']", visible: true)
       end
     end
   end
@@ -772,21 +773,6 @@ RSpec.describe "Endfield Frontier Archive theme" do
   # 没有卡片布局的页面（管理后台、开着核心欢迎横幅）不做扫入等待，截图流程不许在这里卡住。
   def card_body_present?
     page.evaluate_script("Boolean(document.querySelector(#{card_body_selector.to_json}))")
-  end
-
-  # 后台侧栏可见链接数：搜索过滤与清空都按这个数字判断，不依赖分组名称或固定条数。
-  def sidebar_visible_link_count
-    page.evaluate_script(<<~JS)
-      Array.from(document.querySelectorAll(#{sidebar_link_selector.to_json})).filter((link) => {
-        const box = link.getBoundingClientRect();
-        return box.width > 0 && box.height > 0;
-      }).length
-    JS
-  end
-
-  # 等可见链接数满足块里的条件（块返回真即返回），不 sleep 猜渲染时机。
-  def wait_for_sidebar_link_count(&matcher)
-    wait_for(timeout: 5) { matcher.call(sidebar_visible_link_count) }
   end
 
   # 把指针挪出列表，避免上一个用例或截图流程的悬停残留污染画面。
@@ -1276,54 +1262,6 @@ RSpec.describe "Endfield Frontier Archive theme" do
   # 分组标题按钮：核心 section-header.gjs 的真实结构，aria-expanded / aria-controls 都挂在按钮上。
   def admin_header_button_selector
     "#{sidebar_selector} button.sidebar-section-header[aria-expanded][aria-controls]"
-  end
-
-  # 后台搜索框：核心两版标签不一样（input.sidebar-search__input 与 .sidebar-search__input 里套 input），
-  # 三条分支都落在真实 input 上，谁命中都能直接 set。
-  def admin_search_input_selector
-    [
-      "#{sidebar_selector} input.sidebar-search__input",
-      "#{sidebar_selector} .sidebar-search input",
-      "#{sidebar_selector} .sidebar-search__input input",
-    ].join(", ")
-  end
-
-  # 分组按钮的展开态读数：只认真实渲染的按钮，按 aria-controls 认出"同一颗分组"。
-  def header_expanded_states
-    page.evaluate_script(<<~JS)
-      (() => {
-        return Array.from(document.querySelectorAll(#{admin_header_button_selector.to_json}))
-          .filter((button) => {
-            const rect = button.getBoundingClientRect();
-            return rect.width > 0 && rect.height > 0;
-          })
-          .map((button) => ({
-            controls: button.getAttribute("aria-controls"),
-            expanded: button.getAttribute("aria-expanded"),
-          }));
-      })()
-    JS
-  end
-
-  def header_expanded_values(controls)
-    header_expanded_states
-      .select { |button| button["controls"] == controls }
-      .map { |button| button["expanded"] }
-  end
-
-  # 折叠是过渡：等 aria-controls 指向同一分组的按钮全部翻到期望值再断言，不 sleep 猜时间。
-  def wait_for_header_expanded(controls, expected, timeout: 5)
-    wait_until(<<~JS, timeout: timeout)
-      (() => {
-        const buttons = Array.from(
-          document.querySelectorAll(#{admin_header_button_selector.to_json}),
-        ).filter(
-          (button) => button.getAttribute("aria-controls") === #{controls.to_s.to_json},
-        );
-        return buttons.length > 0 &&
-          buttons.every((button) => button.getAttribute("aria-expanded") === #{expected.to_s.to_json});
-      })()
-    JS
   end
 
   def rendered_luminances
