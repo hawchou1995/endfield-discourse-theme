@@ -187,12 +187,15 @@
     @include ef-hero-watermark;
   }
 
-  // 单处不对称切角：用页面底色盖掉右上角，切角贴在最底层
+  // 单处不对称切角：用页面底色盖掉右上角，切角贴在最底层。
+  // 横轴必须落在自己的内边距盒里：这块框只有上下两条边框，右缘没有行内边框吃掉负偏移，
+  // inset-inline-end: -2px 会让伪元素多长 2px，320px 下把文档撑成 322px（系统测试两版都挂在这）。
+  // 纵向的 -2px 与 2px 上边框精确对齐，仍落在边框盒内，两个方向都不越界。
   &::after {
     content: "";
     position: absolute;
     inset-block-start: -2px;
-    inset-inline-end: -2px;
+    inset-inline-end: 0;
     inline-size: var(--ef-cut);
     block-size: var(--ef-cut);
     background: var(--background-color);

@@ -11,10 +11,12 @@
 # - spec/support/system/driver.rb:37 用示例元数据 mobile: 选择移动驱动（390×664 视口、
 #   移动 UA），rails_helper.rb:231 按 metadata 注册驱动；小屏用例因此打 :mobile 标记，
 #   而不是只把桌面视口缩窄。
-# - spec/support/system/driver.rb:60 把示例元数据 color_scheme 传给 Playwright；
+# - spec/support/system/driver.rb:60 把示例元数据 color_scheme 传给驱动；
 #   app/helpers/application_helper.rb:1139 在未强制配色时以 (prefers-color-scheme: dark)
 #   选中暗色样式表，:1269-1277 输出 link.light-scheme / link.dark-scheme 与 data-scheme-id。
-#   本文件在用例内用 pw_page.emulate_media(colorScheme:) 切换。
+#   两版驱动在用例内的 API 不同：v2026.11.0 是 page.driver.with_playwright_page，
+#   最新 latest 是 MiniCapybaraDriver::CDPDriver#with_browser_page。本文件的用例一律走
+#   下面的 with_theme_browser 辅助（按驱动能力选 API），再 emulate_media(colorScheme:) 切换。
 # - config/site_settings.yml:4323 enable_welcome_banner 默认 true，
 #   welcome_banner_page_visibility 默认 top_menu_pages，top_menu 默认含 latest，
 #   因此核心欢迎横幅（frontend/.../welcome-banner.gjs:341 的 .welcome-banner）默认就占住
@@ -25,12 +27,17 @@
 # - 高信息卡片：模板 javascripts/discourse/components/card/high-context-topic-card.gjs 渲染
 #   .topic-list-item.--high-context > td.hc-topic-card，正文包在 .ef-card-body 里，标题仍是
 #   原生 .hc-topic-card__title.raw-topic-link；封面读 @topic.image_url，该字段来自
-#   app/serializers/listable_topic_serializer.rb 的 attributes :image_url
-#   （Topic#image_url(enqueue_if_missing:)），没有配图的话题不会带上它。
-# - spec/fabricators/upload_fabricator.rb 的 :image_upload 工厂用 `magick` 生成真实位图并
-#   写入本地 store（核心自己的系统用例同样依赖它），带图封面用例要求测试机装有 ImageMagick。
-# - 悬停与焦点断言走 Playwright 真实输入事件（locator.hover / locator.focus），动画结束用
-#   page.wait_for_function 等到终态，不用 sleep 猜时间。
+#   app/serializers/listable_topic_serializer.rb 的 attributes :image_url（Topic#image_url(enqueue_if_missing:)），
+#   没有配图的话题不会带上它。
+# - spec/fabricators/upload_fabricator.rb 的 :image_upload 工厂依赖测试机装有 ImageMagick
+#   才能生成可解码位图。封面用例因此不用工厂位图，改挂站点自带真实图片
+#   public/images/bubbles-bg.png（v2026.11.0 与最新 latest 两版都有这张文件），
+#   由核心按真实文件下发，naturalWidth / naturalHeight 才是真的解码结果。
+# - 悬停、焦点与等待都用真实浏览器输入与终态轮询：悬停走 locator.hover、指针复位走
+#   browser.mouse.move(0, 0)；CDP 侧没有 locator.focus 与 wait_for_function，原生聚焦统一用
+#   page.execute_script('document.querySelector(...).focus()') 打真实 focus 事件（不改任何状态类）；
+#   动画终态一律用核心的 wait_for(timeout: 5) { page.evaluate_script(...JS 布尔...) } 轮询到 true，
+#   不用 sleep 猜时间，也不在等待里嵌套调用驱动。
 #
 # 登录用户直接 /new-topic 发帖已由 spec/system/core_features_spec.rb 的
 # "creates a new topic" 覆盖，本文件只做互补断言。
@@ -202,7 +209,12 @@ RSpec.describe "Endfield Frontier Archive theme" do
       end
 
       context "when a topic carries a cover image" do
-        fab!(:cover_upload) { Fabricate(:image_upload) }
+        # 站点自带真实图片（v2026.11.0 与最新 latest 的 public/images 都有这张）：
+        # WebMock 拦下的位图没有真实字节，解码后 naturalWidth/Height 恒为 0，
+        # 因此封面用例不伪造 DOM，也不依赖 ImageMagick，而是挂一张核心能真下发的图片。
+        fab!(:cover_upload) do
+          Fabricate(:upload, url: "/images/bubbles-bg.png", original_filename: "bubbles-bg.png")
+        end
         fab!(:illustrated_topic) do
           created = Fabricate(:topic_with_op, category: category, title: "旧城剖面图归档：外墙夹层与通风井实测")
           # Topic#image_url 是 getter（topic.rb 里读 image_upload），不是可写字段；
@@ -218,6 +230,14 @@ RSpec.describe "Endfield Frontier Archive theme" do
             ".topic-list-item.--high-context .hc-topic-card__cover",
             visible: :all,
           )
+          # 封面走懒加载：先把它真的滚进视口，再等位图解码完成，
+          # 免得"没进视口所以没加载"被当成解码失败。
+          page.execute_script(<<~JS)
+            (() => {
+              const cover = document.querySelector(".hc-topic-card__cover");
+              if (cover) cover.scrollIntoView({ block: "center" });
+            })()
+          JS
           wait_for_cover_image
 
           cover = cover_metrics
@@ -415,7 +435,8 @@ RSpec.describe "Endfield Frontier Archive theme" do
       light = rendered_luminances
       expect(contrast_ratio(light)).to be >= 4.5
 
-      page.driver.with_playwright_page { |pw_page| pw_page.emulate_media(colorScheme: "dark") }
+      # 两版驱动的统一入口：CDP 走 with_browser_page，v2026.11.0 走 with_playwright_page。
+      with_theme_browser { |browser| browser.emulate_media(colorScheme: "dark") }
       page.refresh
 
       expect(page).to have_css(
@@ -442,7 +463,7 @@ RSpec.describe "Endfield Frontier Archive theme" do
       expect((light["bannerBackgroundLuminance"] - light["background"]).abs).to be <= 0.02
       expect(contrast_ratio(light)).to be >= 4.5
 
-      page.driver.with_playwright_page { |pw_page| pw_page.emulate_media(colorScheme: "dark") }
+      with_theme_browser { |browser| browser.emulate_media(colorScheme: "dark") }
       page.refresh
 
       expect(page).to have_css(".endfield-archive-banner__title", visible: true)
@@ -475,11 +496,36 @@ RSpec.describe "Endfield Frontier Archive theme" do
     "#{card_cell_selector} .hc-topic-card__title a, #{card_cell_selector} a.hc-topic-card__title"
   end
 
-  # 真实鼠标悬停：Playwright 会把元素滚进视口并派发真正的指针事件，
+  # 浏览器句柄统一入口：v2026.11.0 的驱动暴露 with_playwright_page，最新 latest 的
+  # MiniCapybaraDriver::CDPDriver 只暴露 with_browser_page。两者都支持
+  # browser.mouse.move(0, 0)、locator(selector).first.hover、emulate_media(colorScheme:)
+  # 与 set_viewport_size，所以按驱动能力选 API，用例内不再出现具体驱动名。
+  def theme_browser_api
+    driver = page.driver
+    if driver.respond_to?(:with_browser_page)
+      :cdp
+    elsif driver.respond_to?(:with_playwright_page)
+      :playwright
+    else
+      raise "当前驱动既没有 with_browser_page 也没有 with_playwright_page：#{driver.class}"
+    end
+  end
+
+  def with_theme_browser(&block)
+    driver = page.driver
+    if theme_browser_api == :cdp
+      driver.with_browser_page(&block)
+    else
+      driver.with_playwright_page(&block)
+    end
+  end
+
+  # 真实鼠标悬停：浏览器会把元素滚进视口并派发真正的指针事件，
   # 因此断言的是 :hover 生效后的计算样式，而不是被脚本改过的类名。
   def hover_first_card
-    page.driver.with_playwright_page { |pw_page| pw_page.locator(card_body_selector).first.hover }
+    with_theme_browser { |browser| browser.locator(card_body_selector).first.hover }
   end
+
   def sidebar_selector
     "#main-outlet-wrapper .sidebar-wrapper"
   end
@@ -490,66 +536,59 @@ RSpec.describe "Endfield Frontier Archive theme" do
 
   # 侧栏的真实可见链接：收起态只露图标、展开态才带文字，两种状态都算"看得见"。
   def hover_sidebar_link
-    page.driver.with_playwright_page do |pw_page|
-      pw_page.locator(sidebar_link_selector).first.hover
-    end
+    with_theme_browser { |browser| browser.locator(sidebar_link_selector).first.hover }
   end
 
-  # 展开本身是过渡：等宽度真的比收起态宽出至少 90px，不 sleep 猜时间。
-  def wait_for_sidebar_expanded(collapsed_width, timeout: 5_000)
-    page.driver.with_playwright_page do |pw_page|
-      pw_page.wait_for_function(<<~JS, timeout: timeout)
-        () => {
+  # 展开本身是过渡：轮询到侧栏宽度真的比收起态宽出至少 90px 才返回，不 sleep 猜时间。
+  def wait_for_sidebar_expanded(collapsed_width, timeout: 5)
+    wait_for(timeout: timeout) { page.evaluate_script(<<~JS) }
+        (() => {
           const sidebar = document.querySelector(#{sidebar_selector.to_json});
           if (!sidebar) return false;
           return sidebar.getBoundingClientRect().width >= #{collapsed_width.to_i + 90};
-        }
+        })()
       JS
-    end
   end
 
-  # 原生焦点：locator.focus 触发浏览器自身的 focus 事件，走 :focus-within 分支。
+  # 原生焦点：直接在真实标题链接上调用 focus()，浏览器自己派发 focus 事件、走 :focus-within
+  # 分支。CDP 驱动的 locator 没有 focus，因此统一用 execute_script；只聚焦，不改任何状态类。
   def focus_first_card_title
-    page.driver.with_playwright_page { |pw_page| pw_page.locator(card_title_selector).first.focus }
+    page.execute_script(<<~JS)
+      (() => {
+        const title = document.querySelector(#{card_title_selector.to_json});
+        if (title) title.focus();
+      })()
+    JS
   end
 
   # 把指针挪出列表，避免上一个用例或截图流程的悬停残留污染画面。
   def park_mouse
-    page.driver.with_playwright_page { |pw_page| pw_page.mouse.move(0, 0) }
+    with_theme_browser { |browser| browser.mouse.move(0, 0) }
   end
 
   def blur_active_element
-    page.driver.with_playwright_page do |pw_page|
-      pw_page.evaluate("document.activeElement && document.activeElement.blur()")
-    end
+    page.execute_script("document.activeElement && document.activeElement.blur()")
   end
 
-  # 黄底扫入与 6px 黑顶边都是 300ms 过渡：用 Playwright 的 wait_for_function 等到两者
-  # 都落到终态（黄层 scaleX 到位、顶边 opacity 到位），不写 sleep 猜时间。
-  def wait_for_sash_scale(scale, timeout: 5_000, pw_page: nil)
-    if pw_page
-      wait_for_sash_scale_on(pw_page, scale, timeout: timeout)
-    else
-      page.driver.with_playwright_page { |pw| wait_for_sash_scale_on(pw, scale, timeout: timeout) }
-    end
-  end
-
-  def wait_for_sash_scale_on(pw_page, scale, timeout: 5_000)
-    pw_page.wait_for_function(<<~JS, timeout: timeout)
-      () => {
-        const body = document.querySelector(#{card_body_selector.to_json});
-        if (!body) return true;
-        const target = #{scale.to_f};
-        const sash = getComputedStyle(body, "::before").transform;
-        if (sash && sash !== "none") {
-          const current = parseFloat(sash.slice(sash.indexOf("(") + 1).split(",")[0]);
-          if (Math.abs(current - target) >= 0.01) return false;
-        }
-        const bar = parseFloat(getComputedStyle(body, "::after").opacity);
-        const expected = target > 0.5 ? 1 : 0;
-        return Math.abs(bar - expected) < 0.01;
-      }
-    JS
+  # 黄底扫入与 6px 黑顶边都是 300ms 过渡：轮询到两者都落到终态
+  # （黄层 scaleX 到位、顶边 opacity 到位）才返回，不写 sleep 猜时间。
+  # 等待只用 Capybara 的 wait_for + evaluate_script，块里不再嵌套打开驱动。
+  def wait_for_sash_scale(scale, timeout: 5)
+    wait_for(timeout: timeout) { page.evaluate_script(<<~JS) }
+        (() => {
+          const body = document.querySelector(#{card_body_selector.to_json});
+          if (!body) return true;
+          const target = #{scale.to_f};
+          const sash = getComputedStyle(body, "::before").transform;
+          if (sash && sash !== "none") {
+            const current = parseFloat(sash.slice(sash.indexOf("(") + 1).split(",")[0]);
+            if (Math.abs(current - target) >= 0.01) return false;
+          }
+          const bar = parseFloat(getComputedStyle(body, "::after").opacity);
+          const expected = target > 0.5 ? 1 : 0;
+          return Math.abs(bar - expected) < 0.01;
+        })()
+      JS
   end
 
   # 一次取回卡片外壳的盒子、圆角与封面情况。
@@ -580,6 +619,7 @@ RSpec.describe "Endfield Frontier Archive theme" do
       })()
     JS
   end
+
   # 封面盒子：是否真有图、是否被 onerror 隐藏、宽高比与真实像素。
   def cover_metrics
     page.evaluate_script(<<~JS)
@@ -601,13 +641,13 @@ RSpec.describe "Endfield Frontier Archive theme" do
     JS
   end
 
-  # 等封面位图真的解码完成，代替对加载时间的猜测。
+  # 等封面位图真的解码完成（complete 且 naturalWidth > 0），代替对加载时间的猜测。
   def wait_for_cover_image
-    page.driver.with_playwright_page { |pw_page| pw_page.wait_for_function(<<~JS, timeout: 10_000) }
-        () => {
+    wait_for(timeout: 5) { page.evaluate_script(<<~JS) }
+        (() => {
           const image = document.querySelector(".hc-topic-card__cover-img");
           return Boolean(image && image.complete && image.naturalWidth > 0);
-        }
+        })()
       JS
   end
 
@@ -869,9 +909,11 @@ RSpec.describe "Endfield Frontier Archive theme" do
   # 目录与命名沿用核心 spec/support/theme_screenshot_marker.rb 的约定，但保留精确的
   # 1440x900 / 390x844 视口（marker 会把高度固定为 1200，尺寸不合验收要求）。
   #
-  # hover: 传入选择器时先用 Playwright 真悬停；settle_card 传 1 时再等黄底扫入与黑顶边
+  # hover: 传入选择器时先用真实指针悬停；settle_card 传 1 时再等黄底扫入与黑顶边
   #   落到热态终态（卡片镜头）。不传 hover 则把鼠标移出列表，避免残留悬停污染画面。
-  # 截图统一 animations: "disabled"，把入场与过渡动画快进到终态，不留中间帧。
+  # 视口、悬停、等待、截图各开一次驱动句柄，块内不再嵌套调用驱动。
+  # 截图：Playwright 支持 animations: "disabled"，把有限动画快进到终态；
+  #   CDP 驱动只支持 screenshot(path: path)，动画终态已由上面的等待保证。
   def capture_if_requested(label, width:, height:, hover: nil, settle_card: nil)
     return unless ENV["ENDFIELD_CAPTURE"] == "1"
 
@@ -886,17 +928,22 @@ RSpec.describe "Endfield Frontier Archive theme" do
     device = width > 1000 ? "desktop" : "mobile"
     path = File.join(raw_dir, "#{device}-endfield-frontier-archive-#{mode}-#{label}.png")
 
-    page.driver.with_playwright_page do |pw_page|
-      pw_page.set_viewport_size(width: width, height: height)
-      if hover
-        pw_page.locator(hover).first.hover
-        wait_for_sash_scale(settle_card, pw_page: pw_page) if settle_card
+    with_theme_browser { |browser| browser.set_viewport_size(width: width, height: height) }
+
+    if hover
+      with_theme_browser { |browser| browser.locator(hover).first.hover }
+      wait_for_sash_scale(settle_card) if settle_card
+    else
+      park_mouse
+      wait_for_sash_scale(0)
+    end
+
+    with_theme_browser do |browser|
+      if theme_browser_api == :playwright
+        browser.screenshot(path: path, animations: "disabled")
       else
-        pw_page.mouse.move(0, 0)
-        wait_for_sash_scale(0, pw_page: pw_page)
+        browser.screenshot(path: path)
       end
-      # 有限动画快进到终态：卡片热态与侧栏展开由此前的真悬停决定，不靠动画中间帧。
-      pw_page.screenshot(path: path, animations: "disabled")
     end
 
     puts "📸 #{path}"

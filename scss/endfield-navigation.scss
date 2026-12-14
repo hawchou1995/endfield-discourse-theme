@@ -208,6 +208,117 @@
         color: var(--ef-ink);
       }
 
+      // ---- 新建话题 -----------------------------------------------------
+      // 核心的发帖按钮在分区列表之前（#create-topic + .sidebar-new-topic-button），
+      // 原生是「左内边距 + 图标 + 文字标签」。轨道收成 5rem 后装不下这一整行，
+      // 标签会被 .sidebar-container 的 overflow-x: hidden 裁成半个字。
+      // 收起态：轨道内居中的方图标，墨块底 + 酸黄图标（黄黑反差，与当前项同一套语法）；
+      // 展开（hover / focus-within）才恢复满宽按钮，标签完整可见。
+      // 只改这一个按钮：id 与类名同时命中，页头的同名按钮不受影响；
+      // 也不加任何 pointer-events 拦截，点击热区始终是按钮自己。
+      // 原生包装层带不对称外边距（左 --space-2、右 --space-6），
+      // 居中按钮会被右重外边距推偏；左右改成同值，按钮才落在轨道中线上。
+      .sidebar-new-topic-button__wrapper {
+        margin-inline: 0.5rem;
+        padding-inline: 0;
+        margin-block-end: 0.5rem;
+      }
+
+      #create-topic.sidebar-new-topic-button {
+        // 主题给 .btn-primary 加的左侧指示条会破坏居中，这个按钮不用它
+        &::before {
+          content: none;
+          display: none;
+        }
+
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0;
+        inline-size: 2.5rem;
+        block-size: 2.5rem;
+        margin-inline: auto;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: var(--ef-signal-ink);
+        color: var(--ef-signal);
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+        transition: inline-size 220ms var(--ef-rail-ease),
+          background-color 140ms ease-out, color 140ms ease-out;
+
+        // 收起态标签不占位，但仍留在无障碍树里：
+        // 发帖按钮的可用名就是这段文字，直接 display:none 会让读屏只剩一个无名的加号图标。
+        // 用视觉隐藏而不是删除，展开时再放回正常流。
+        .d-button-label {
+          position: absolute;
+          inline-size: 1px;
+          block-size: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+          white-space: nowrap;
+        }
+
+        .d-icon {
+          margin: 0;
+          color: var(--ef-signal);
+          transition: color 120ms ease-out;
+        }
+
+        // 悬停 / 键盘聚焦：黄块黑字，按下就有反馈
+        &:hover,
+        &:focus-visible {
+          background: var(--ef-signal);
+          color: var(--ef-signal-ink);
+
+          .d-icon {
+            color: var(--ef-signal-ink);
+          }
+        }
+      }
+
+      // 展开态：满宽按钮，标签与图标并排
+      &:hover,
+      &:focus-within {
+        #create-topic.sidebar-new-topic-button {
+          gap: 0.5rem;
+          inline-size: 100%;
+          padding-inline: 0.75rem;
+          justify-content: flex-start;
+          background: var(--ef-signal);
+          color: var(--ef-signal-ink);
+
+          // 展开态把标签放回正常流：块级 + 省略号，长标签不会把按钮顶宽
+          .d-button-label {
+            position: static;
+            display: block;
+            inline-size: auto;
+            block-size: auto;
+            clip-path: none;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            min-inline-size: 0;
+          }
+
+          .d-icon {
+            color: var(--ef-signal-ink);
+          }
+
+          &:hover,
+          &:focus-visible {
+            background: var(--ef-signal-ink);
+            color: var(--ef-signal);
+
+            .d-icon {
+              color: var(--ef-signal);
+            }
+          }
+        }
+      }
+
       // ---- 底部操作 ----------------------------------------------------
       // 核心这里是纯图标按钮（proof/footer.gjs:44-56），居中即可
       .sidebar-footer-wrapper {

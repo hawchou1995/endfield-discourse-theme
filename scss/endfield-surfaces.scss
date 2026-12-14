@@ -31,6 +31,42 @@ body {
   }
 }
 
+// 小屏页头：注册 / 登录这两个文字按钮的水平内边距，加上页头自己的列间距，
+// 一起把 logo 的位置吃掉了——390px 下 logo 贴住“注册”，登录按钮还被撑到最宽。
+// 这里只压这两个按钮的水平内边距与页头的水平间距，两个按钮都保留（320px 也不隐藏），
+// 给 logo 让回一道实在的间隙；纵向内边距不动，点按高度保持原样。
+@media screen and (max-width: 480px) {
+  .d-header {
+    .wrap {
+      padding-inline: 0.5rem;
+      column-gap: 0.375rem;
+    }
+
+    // 右侧动作区允许收缩，否则按钮的固有宽度会顶掉 logo
+    .panel {
+      min-inline-size: 0;
+      gap: 0.25rem;
+    }
+
+    .d-header-icons,
+    .header-buttons {
+      gap: 0.25rem;
+    }
+
+    .title {
+      margin-inline-end: 0.375rem;
+    }
+
+    .sign-up-button,
+    .login-button {
+      margin-inline: 0;
+      padding-inline: 0.5rem;
+      min-inline-size: 0;
+      white-space: nowrap;
+    }
+  }
+}
+
 // 头部搜索：方框 + 聚焦时底部一道酸黄
 #search-term,
 .search-menu .search-input,
@@ -47,8 +83,10 @@ body {
 }
 
 // ---- 原版 ef-btn：矩形指示器 → 悬停收成三角 ------------------------------
-// 参考 reference/style.js:1034-1087：正常态是一根 4×18 的酸黄矩形，
-// 悬停时收成 12×12 的三角，文字提亮，块体本身翻成墨色。
+// 参考 reference/style.js:1034-1087：正常态是一根细的酸黄竖条，
+// 悬停时收成三角，块体本身翻成墨色。
+// 两种状态共用同一块 12×18 的固定占位（只用 clip-path 切形状），
+// 因此悬停不会推动按钮文字，也不会挤动隔壁控件。
 // 只作用于带文字的按钮：图标按钮（.btn-icon）不加指示器、不改内边距，
 // 否则 .btn-primary::before 会把纯图标按钮撑宽。
 .btn-primary:not(.btn-icon) {
@@ -66,17 +104,18 @@ body {
   transition: background-color 140ms ease-out, border-color 140ms ease-out,
     transform 140ms var(--ef-rail-ease);
 
+  // 指示器占固定的 12px 占位，只有形状在变：
+  // 原来改 inline-size（4px→12px）会把按钮文字和隔壁控件一起推开，悬停时整条工具栏跳一下。
+  // 现在盒子尺寸恒定，常态是一根 4px 竖条（四点多边形），悬停收成三角（同样是四点，
+  // 末点与首点重合，点数一致才能插值，不会突然跳形状）。
   &::before {
     content: "";
-    flex: 0 0 auto;
-    inline-size: 4px;
+    flex: 0 0 12px;
+    inline-size: 12px;
     block-size: 18px;
     background: var(--ef-signal);
-    // 矩形 → 三角，只动这三个属性，不用第二套元素
-    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
-    transition: inline-size 180ms var(--ef-rail-ease),
-      block-size 180ms var(--ef-rail-ease),
-      clip-path 180ms var(--ef-rail-ease);
+    clip-path: polygon(33.33% 0, 66.67% 0, 66.67% 100%, 33.33% 100%);
+    transition: clip-path 180ms var(--ef-rail-ease);
   }
 
   &:hover,
@@ -86,9 +125,7 @@ body {
     transform: translateY(-1px);
 
     &::before {
-      inline-size: 12px;
-      block-size: 12px;
-      clip-path: polygon(0 0, 100% 50%, 0 100%);
+      clip-path: polygon(0 10%, 100% 50%, 0 90%, 0 10%);
     }
   }
 
